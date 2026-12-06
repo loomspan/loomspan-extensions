@@ -53,10 +53,11 @@ public class TriageApplication {
                 org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
                         org.springframework.security.authentication.UsernamePasswordAuthenticationToken.authenticated("local-support-user", "unused",
                                 org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_SUPPORT_TRIAGE")));
-                String result = context.getBean(SkillTemplate.class).invoke("triage", Map.of("ticket", Map.of("message", "Parcel arrived damaged and is unusable", "contacts", 2)),
-                        view -> System.out.println("Trace session: " + view.sessionId()));
-                System.out.println("Native result: " + result);
-                System.out.println("Illustrative policy: " + action(JSON.readTree(result)));
+                var result = context.getBean(SkillTemplate.class).invoke("default", "triage",
+                        Map.of("ticket", Map.of("message", "Parcel arrived damaged and is unusable", "contacts", 2)));
+                System.out.println("Trace session: " + result.sessionId());
+                System.out.println("Native result: " + result.text());
+                System.out.println("Illustrative policy: " + action(JSON.readTree(result.text())));
             } catch (RuntimeException failure) {
                 System.out.println("Application policy: manual review after execution error: " + failure.getMessage());
                 throw failure;

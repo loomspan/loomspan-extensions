@@ -16,7 +16,7 @@
   </plugins></build>
   <profiles><profile><id>console</id><properties><loomspan.console.enabled>true</loomspan.console.enabled></properties>
     <build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId>
-      <configuration><systemPropertyVariables><loomspan.console.enabled>true</loomspan.console.enabled><loomspan.console.executable>${loomspan.console.executable}</loomspan.console.executable></systemPropertyVariables></configuration>
+      <configuration><systemPropertyVariables><loomspan.console.enabled>true</loomspan.console.enabled><loomspan.console.executable>${loomspan.console.executable}</loomspan.console.executable><loomspan.console.version>${loomspan.console.version}</loomspan.console.version></systemPropertyVariables></configuration>
     </plugin></plugins></build>
   </profile></profiles>
 </project>

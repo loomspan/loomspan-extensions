@@ -15,7 +15,7 @@ class CompositionConsumerTest {
     }
     static Map<String,Object> task(String name, List<String> dependencies) {
         var task = new LinkedHashMap<String,Object>();
-        task.put("taskId", name); task.put("title", name); task.put("status", "PENDING"); task.put("capabilityName", "default-" + name);
+        task.put("taskId", name); task.put("title", name); task.put("status", "PENDING"); task.put("capabilityName", "default:" + name);
         task.put("intent", "Assess support ticket"); task.put("dependsOn", dependencies); task.put("expectedOutputs", List.of("assessment"));
         task.put("parallelGroup", null); task.put("note", ""); return task;
     }
@@ -24,7 +24,7 @@ class CompositionConsumerTest {
             var docs = List.of(new SkillDocument("triage", resource("triage")), new SkillDocument("assess", resource("assess")), new SkillDocument("parent", resource("parent")));
             h.publish(docs, h.settings());
             for (String answer : List.of(TriageApplication.ILLUSTRATIVE, "{\"answers\":{\"repeat\":{}}}", "{\"answers\":{\"repeat\":{\"noul\":\"wrong type\"}}}")) {
-                h.planner.enqueue(text(Map.of("capabilityName", "default-parent", "createdAt", "2026-11-16T00:00:00Z", "status", "VALID",
+                h.planner.enqueue(text(Map.of("capabilityName", "default:parent", "createdAt", "2026-11-16T00:00:00Z", "status", "VALID",
                         "tasks", List.of(task("triage", List.of()), task("assess", List.of("triage"))))));
                 h.response(answer);
                 int before = h.provider.getRequestCount();
@@ -32,7 +32,7 @@ class CompositionConsumerTest {
                     String complete = "{\"answers\":{\"followup\":{\"noul\":0.7}},\"usage\":{\"input_tokens\":7},\"unknown\":true}";
                     h.response(complete);
                     var ticket = Map.<String,Object>of("message", "Damaged twice");
-                    assertThat(h.skills.invoke("parent", Map.of("ticket", ticket), h.views::add)).isEqualTo(complete);
+                    assertThat(h.skills.invoke("default", "parent", Map.of("ticket", ticket), h.views::add).text()).isEqualTo(complete);
                     var triage = TypeSafeConsumerTest.expectedTriageRequest(ticket);
                     assertThat(JSON.readTree(h.take().getBody().readUtf8())).isEqualTo(JSON.readTree(JSON.writeValueAsString(triage)));
                     var assess = JSON.readTree(h.take().getBody().readUtf8());
@@ -42,7 +42,7 @@ class CompositionConsumerTest {
                             """));
                     assertThat(h.provider.getRequestCount()).isEqualTo(before + 2);
                 } else {
-                    assertThatThrownBy(() -> h.skills.invoke("parent", Map.of("ticket", Map.of("message", "Damaged")), h.views::add)).isInstanceOf(SkillException.class);
+                    assertThatThrownBy(() -> h.skills.invoke("default", "parent", Map.of("ticket", Map.of("message", "Damaged")), h.views::add)).isInstanceOf(SkillException.class);
                     assertThat(h.provider.getRequestCount()).isEqualTo(before + 1); h.take();
                 }
             }

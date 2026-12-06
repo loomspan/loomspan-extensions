@@ -71,7 +71,8 @@ native model connections.
 ## Maintenance and support
 
 The Decisions repository maintainers own this artifact, its provider integration,
-recipe and documentation; Framework maintainers own generic execution and Console.
+recipe and documentation. Framework owns generic execution, and
+[Loomspan Cloud](https://github.com/loomspan/loomspan-cloud) owns Console.
 Report reproducible integration issues with the tested build identities and local
 fixture. Fixes arrive through a pack dependency update. These unpublished development
 snapshots have no promised release cadence, support SLA or provider service guarantee.

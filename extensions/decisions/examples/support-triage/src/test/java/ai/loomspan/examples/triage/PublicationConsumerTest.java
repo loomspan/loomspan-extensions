@@ -9,7 +9,7 @@ import static ai.loomspan.examples.triage.ConsumerHarness.*;
 
 class PublicationConsumerTest {
     static Callable<String> invoke(ConsumerHarness h, String name) {
-        return () -> { authenticate(); try { return h.skills.invoke(name, Map.of(), h.views::add); }
+        return () -> { authenticate(); try { return h.skills.invoke("default", name, Map.of(), h.views::add).text(); }
             finally { org.springframework.security.core.context.SecurityContextHolder.clearContext(); } };
     }
     @Test void concurrentDistinctEndpointsAndPublicationKeepCapturedCredentialsAndRetryBodies() throws Exception {

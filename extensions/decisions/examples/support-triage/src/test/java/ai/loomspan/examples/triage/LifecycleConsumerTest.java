@@ -98,7 +98,7 @@ class LifecycleConsumerTest {
                 return new MockResponse().setBody("{\"slow\":\"" + "x".repeat(200) + "\"}").throttleBody(1, 40, TimeUnit.MILLISECONDS);
             }});
             long start = System.nanoTime();
-            assertThatThrownBy(() -> h.skills.invoke("parent", Map.of(), h.views::add)).isNotNull();
+            assertThatThrownBy(() -> h.skills.invoke("default", "parent", Map.of(), h.views::add)).isNotNull();
             assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(4));
             assertThat(h.probe.entryRemaining).isPositive().isLessThan(Duration.ofMillis(1500));
             assertThat(h.probe.stopped.await(5, TimeUnit.SECONDS)).isTrue();

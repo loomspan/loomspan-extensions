@@ -7,9 +7,10 @@ uses Java 21, Boot 4.2.0-RC2 and Framework
 The [pack version table](../../README.md) lists exact library/tool versions.
 These are unpublished local snapshots, not released artifacts.
 
-Keep Framework beside Extensions. Follow the
-[pack prerequisites](../../README.md#local-build) to install pinned JSLT, then
-install Framework from its root.
+Keep Framework beside Extensions. Build the starter in a separate Framework
+checkout at the qualified snapshot `83824c22a4e3ced276299ff2421ba8f8594c6b2d`.
+Follow the [pack prerequisites](../../README.md#local-build) to install pinned
+JSLT, then install the starter from the pinned checkout's root.
 
 ```powershell
 ./mvnw.cmd -DskipTests install
@@ -37,9 +38,10 @@ the documented local proof. Exact artifacts and advanced evidence are in
 starts a local JDK HTTP stub on an ephemeral loopback port with `local-test-key`.
 It publishes [triage.yaml](src/main/resources/triage.yaml) using `SkillReloader`,
 with application-resolved settings in `ExecutionConfiguration`, then calls
-`SkillTemplate`. [application.yaml](src/main/resources/application.yaml) supplies
+`SkillTemplate.invoke` with namespace `default` and skill name `triage`.
+[application.yaml](src/main/resources/application.yaml) supplies
 the selected empty `loomspan.executor-config.default.typesafe` startup map.
-Installing the dependency creates reference-only `default-typesafe`, while the
+Installing the dependency creates reference-only `default:typesafe`, while the
 application explicitly declares the callable skill. Executor maps have no implicit
 environment fallback, `${...}` interpolation or native credential lookup.
 
@@ -89,8 +91,9 @@ ordinary runtime binding checks before assess sends.
 The parent model alias `local` is a Framework connection, distinct from the
 TypeSafe leaf's native `model` in its transform. The assess transform uses the
 bound probability as part of its native state. The harness publishes native parent
-configuration with `api-key-ref` and its supplied credential map; that facility
-does not resolve pack executor maps. Real parent use needs an authorized Framework
+configuration with `api-key: {$var: planner-key}` and supplies `planner-key`
+in the credential map for the publication. Pack executor settings resolve
+separately. Real parent use needs an authorized Framework
 model connection. Keep business policy and criteria application-owned.
 
 ## Limits and evidence
@@ -108,7 +111,7 @@ and other values. Malformed/empty successful HTTP fails without decoding-only re
 Diagnostic limits apply to trace content. The pack preserves the complete result
 and received JSON numbers. Redirect responses fail without following the location.
 
-The demo prints a trace session ID. Its retained canonical
+The demo prints the session ID returned by `SkillInvocationResult`. Its retained canonical
 `<session>.<trace>.execution-trace.ndjson` is under the JVM temporary directory.
 Tests set that directory to this example's `target/traces` and inspect actual files
 for normal request, response and caught retry evidence. Original source values and
@@ -131,23 +134,41 @@ the CLI's observability-disabled warning is expected.
 
 ### Repeatable Console inspection
 
-Build the matching Console from `loomspan-framework/loomspan-console` with its
-exact pinned toolchain (Go 1.26.5, Node 24.18.0, npm 12.0.2):
+Build standalone Console from a sibling Loomspan Cloud checkout at the exact
+source revision you intend to test. Use the Framework object selected by Cloud's
+input lock for the Console build. Its tested Framework version must match the
+installed starter's `1.0.0-beta.10-SNAPSHOT` compatibility marker; the example's
+starter source commit is given above.
+Follow the [Cloud build prerequisites and input
+verification](https://github.com/loomspan/loomspan-cloud/blob/main/platform/README.md#materialize-framework-inputs)
+for the pinned Go, Node.js and npm versions. From Extensions root on Windows:
 
 ```powershell
-go run ./internal/buildtool build
+Push-Location ../loomspan-cloud/platform
+try {
+    git rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw "Could not identify the Cloud source" }
+    go run ./internal/buildtool framework-inputs materialize --source ../../loomspan-framework
+    if ($LASTEXITCODE -ne 0) { throw "Could not materialize the Framework pin" }
+    go run ./internal/buildtool framework-inputs commit
+    if ($LASTEXITCODE -ne 0) { throw "Could not verify the Framework pin" }
+    $cloudVersion = go run ./internal/buildtool cloud-version
+    if ($LASTEXITCODE -ne 0) { throw "Could not read the Cloud product version" }
+    go run ./internal/buildtool build --expected-version $cloudVersion
+    if ($LASTEXITCODE -ne 0) { throw "Cloud Console build failed" }
+    $console = (Resolve-Path build/loomspan-console.exe).Path
+    $actualVersion = & $console --version --expected-framework-compatibility-version 1.0.0-beta.10-SNAPSHOT
+    if ($LASTEXITCODE -ne 0 -or $actualVersion -cne $cloudVersion) { throw "Console build identity mismatch" }
+} finally {
+    Pop-Location
+}
+mvn -B -f extensions/decisions/examples/support-triage/pom.xml -Pconsole "-Dloomspan.console.executable=$console" "-Dloomspan.console.version=$cloudVersion" verify
 ```
 
-The optional profile runs the ordinary suite and real Console browser/MCP
-checks from the Extensions root. This Windows command uses the sibling checkout.
-
-```powershell
-mvn -B -f extensions/decisions/examples/support-triage/pom.xml -Pconsole "-Dloomspan.console.executable=$((Resolve-Path ../loomspan-framework/loomspan-console/build/loomspan-console.exe).Path)" verify
-```
-
-On other platforms pass the canonical native `build/loomspan-console` executable.
-The profile fails when the executable is missing or its version mismatches. It
-starts an isolated loopback process without a browser window, pairs normally,
+On other platforms use the same build and provenance checks with the native
+`build/loomspan-console` executable. The optional profile runs the ordinary suite
+and verifies that the browser and MCP report the selected Cloud product version.
+It starts an isolated loopback process without a browser window, pairs normally,
 enables MCP and imports the actual retained pack traces without altering their
 compatibility marker. Windows profile/workspace directories use the current user's
 `TEMP` parent so Console can enforce owner/DACL protection; the checkout may have
@@ -165,7 +186,7 @@ diagnostic alone leaves its successful trace successful.
 For interactive inspection, start the matching executable, open its printed pairing
 URL, import the CLI's retained NDJSON in the Artifacts screen, and inspect its records.
 Enable MCP in Console before configuring a client with the shown endpoint/credential.
-If import fails, check the exact matching Console version and that the trace is finalized;
+If import fails, check the exact Framework compatibility version and that the trace is finalized;
 never edit its marker. If capture is unavailable, inspect the recorded notice/state;
 discarded evidence is not recoverable and absence does not establish a cause.
 

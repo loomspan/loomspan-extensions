@@ -16,7 +16,11 @@ class ConsoleConsumerTest {
     static final String DIAGNOSTIC = "EXECUTOR_DIAGNOSTIC_RECORDED", NOTICE = "EXECUTOR_DIAGNOSTIC_SYSTEM_NOTICE_RECORDED";
     @Test void actualConsoleInspectsUnmodifiedPackTracesThroughExistingBrowserAndMcpTools() throws Exception {
         try (var console = new ConsoleProcess(); var h = new ConsumerHarness("loomspan.session.quotas.max-provider-attempts=2")) {
-            JsonNode tools = console.rpc("tools/list", Map.of()).path("tools"); assertThat(tools.size()).isEqualTo(13);
+            JsonNode tools = console.rpc("tools/list", Map.of()).path("tools");
+            List<String> toolNames = new ArrayList<>();
+            for (JsonNode tool : tools) toolNames.add(tool.path("name").asText());
+            assertThat(toolNames).contains("LOOMSPAN_get_execution", "LOOMSPAN_get_trace", "LOOMSPAN_query_trace_frames",
+                    "LOOMSPAN_query_trace_records", "LOOMSPAN_read_trace_content");
             for (JsonNode tool : tools) {
                 if (tool.path("name").asText().equals("LOOMSPAN_query_trace_records")) assertThat(tool.toString()).contains(DIAGNOSTIC, NOTICE);
                 if (List.of("LOOMSPAN_get_trace", "LOOMSPAN_query_trace_frames", "LOOMSPAN_get_execution").contains(tool.path("name").asText()))
@@ -25,7 +29,11 @@ class ConsoleConsumerTest {
             LifecycleConsumerTest.probe(h);
             h.provider.enqueue(new MockResponse().setResponseCode(503).setHeader("Retry-After", "0").setBody("<html>retry 雪"));
             String complete = "{\"answers\":{},\"usage\":{\"unknown\":999999},\"token\":\"verbatim 雪\"}";
-            h.response(complete); assertThat(h.invoke(Map.of())).isEqualTo(complete);
+            h.response(complete);
+            var result = h.skills.invoke("default", "decision", Map.of(), h.views::add);
+            assertThat(result.text()).isEqualTo(complete);
+            assertThat(result.sessionId()).isEqualTo(h.views.getLast().sessionId());
+            assertThat(h.trace(result.sessionId()).getFirst().at("/metadata/entrySkill").asText()).isEqualTo("default:decision");
             inspect(console, h, 0, "SUCCEEDED"); // authored ERROR from the test probe does not synthesize a failure
             h.probe.oversizedMessage = true;
             String large = "{\"complete\":\"" + "雪".repeat(20000) + "\"}";
@@ -42,7 +50,10 @@ class ConsoleConsumerTest {
             h.planner.enqueue(AccountingConsumerTest.nativeResponse(List.of(AccountingConsumerTest.functionCall()), false));
             h.planner.enqueue(AccountingConsumerTest.nativeResponse(List.of(AccountingConsumerTest.textItem("DONE")), false));
             h.provider.enqueue(new MockResponse().setResponseCode(503).setHeader("Retry-After", "0").setBody("busy")); h.response(complete);
-            assertThat(h.skills.invoke("parent", Map.of(), h.views::add)).isEqualTo("DONE"); inspect(console, h, 10, "SUCCEEDED");
+            assertThat(h.skills.invoke("default", "parent", Map.of(), h.views::add).text()).isEqualTo("DONE");
+            assertThat(h.planner.takeRequest(2, java.util.concurrent.TimeUnit.SECONDS).getHeader("Authorization"))
+                    .isEqualTo("Bearer planner-test-key");
+            inspect(console, h, 10, "SUCCEEDED");
         }
     }
     static void inspect(ConsoleProcess console, ConsumerHarness h, long expectedUsage, String outcome) throws Exception {

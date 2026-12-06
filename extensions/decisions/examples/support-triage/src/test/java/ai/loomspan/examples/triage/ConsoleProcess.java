@@ -22,6 +22,8 @@ final class ConsoleProcess implements AutoCloseable {
         String executable = System.getProperty("loomspan.console.executable", "");
         assertThat(executable).as("-Pconsole requires -Dloomspan.console.executable pointing to the canonical versioned build").isNotBlank().doesNotContain("${");
         assertThat(Files.isExecutable(Path.of(executable))).as("Console executable").isTrue();
+        String expectedVersion = System.getProperty("loomspan.console.version", "");
+        assertThat(expectedVersion).as("-Pconsole requires -Dloomspan.console.version from the Cloud build").isNotBlank().doesNotContain("${");
         // Windows profile ownership requires the current user's protected temp parent;
         // a shared checkout can grant only inherited Modify and deny setting owner/DACL.
         Path temporary = Path.of(Optional.ofNullable(System.getenv("TEMP")).orElse(System.getProperty("java.io.tmpdir")));
@@ -42,10 +44,10 @@ final class ConsoleProcess implements AutoCloseable {
             String secret = parsed.getFragment(); assertThat(secret).startsWith("/pair/"); secret = secret.substring("/pair/".length());
             browser("/pairing/exchange", Map.of("secret", secret));
             var bootstrap = browser("/bootstrap", Map.of()); tab = bootstrap.path("tabId").asText(); csrf = bootstrap.path("csrfToken").asText();
-            assertThat(bootstrap.path("consoleVersion").asText()).isEqualTo("1.0.0-beta.10-SNAPSHOT");
+            assertThat(bootstrap.path("consoleVersion").asText()).isEqualTo(expectedVersion);
             credential = browser("/mcp/enable", Map.of()).path("credential").asText(); assertThat(credential).isNotBlank();
             var initialized = rpc("initialize", Map.of("protocolVersion", "2025-06-18", "capabilities", Map.of(), "clientInfo", Map.of("name", "decisions-consumer", "version", "0.1.0-SNAPSHOT")));
-            assertThat(initialized.path("serverInfo").path("version").asText()).isEqualTo("1.0.0-beta.10-SNAPSHOT");
+            assertThat(initialized.path("serverInfo").path("version").asText()).isEqualTo(expectedVersion);
         } catch (Throwable failure) { close(); throw failure; }
     }
     JsonNode browser(String path, Object body) throws Exception {

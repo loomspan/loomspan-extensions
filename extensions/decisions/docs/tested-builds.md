@@ -53,10 +53,11 @@ executor invocation so it can observe generation retention.
 ## Optional Console checks
 
 Use the [Console profile in the recipe](../examples/support-triage/README.md#repeatable-console-inspection)
-with an executable built from the matching Framework checkout. The profile
-starts a local Console process, imports the canonical pack traces and exercises
-the existing browser/MCP record and content routes. The ordinary Framework and
-consumer builds do not exercise those routes.
+with an executable built from Loomspan Cloud. The recipe gives the Framework
+source revision for the starter and checks Console's product version and tested
+Framework version. The profile starts a local Console process, imports the
+canonical pack traces and exercises the browser and MCP record and content
+routes. The ordinary Framework and consumer builds do not exercise those routes.
 
 The [provider sources and synthetic fixtures](provider-contract.md) describe
 wire shapes and model-route context. Use an authorized provider account to

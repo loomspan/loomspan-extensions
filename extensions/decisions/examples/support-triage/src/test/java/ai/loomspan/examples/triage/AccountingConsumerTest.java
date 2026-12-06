@@ -10,7 +10,7 @@ import static ai.loomspan.examples.triage.ConsumerHarness.*;
 
 class AccountingConsumerTest {
     static Map<String,Object> functionCall() {
-        return Map.of("id", "fc_child", "type", "function_call", "call_id", "child", "name", "default-decision", "arguments", "{}", "status", "completed");
+        return Map.of("id", "fc_child", "type", "function_call", "call_id", "child", "name", "default--decision", "arguments", "{}", "status", "completed");
     }
     static Map<String,Object> textItem(String text) {
         return Map.of("id", "msg_local", "type", "message", "role", "assistant", "status", "completed",
@@ -37,7 +37,7 @@ class AccountingConsumerTest {
                 h.provider.enqueue(new MockResponse().setResponseCode(503).setHeader("Retry-After", "0").setBody("busy"));
                 String packResult = "{\"answers\":{},\"usage\":{\"unknown_units\":999999999},\"source\":\"雪\"}";
                 h.response(packResult);
-                assertThat(h.skills.invoke("parent", Map.of(), h.views::add)).isEqualTo("DONE");
+                assertThat(h.skills.invoke("default", "parent", Map.of(), h.views::add).text()).isEqualTo("DONE");
                 assertThat(h.planner.getRequestCount()).isEqualTo(2); assertThat(h.provider.getRequestCount()).isEqualTo(2);
                 JsonNode usage = usage(h);
                 assertThat(usage.path("providerAttempts").asInt()).isEqualTo(2); assertThat(usage.path("modelCalls").asInt()).isEqualTo(2);

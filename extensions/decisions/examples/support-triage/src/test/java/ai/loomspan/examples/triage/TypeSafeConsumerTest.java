@@ -16,10 +16,10 @@ class TypeSafeConsumerTest {
         assertThat(resource).isNotNull(); assertThat(resource.getProtocol()).isEqualTo("jar");
         try (var h = new ConsumerHarness()) {
             assertThat(h.reloader.snapshot("default").skills()).isEmpty();
-            assertThatThrownBy(() -> h.skills.invoke("typesafe", Map.of())).isInstanceOf(SkillException.class);
+            assertThatThrownBy(() -> h.skills.invoke("default", "typesafe", Map.of())).isInstanceOf(SkillException.class);
             h.publishNative(); h.response("null");
             assertThat(h.invoke(nativeRequest("text", "noul"))).isEqualTo("null");
-            assertThat(h.reloader.snapshot("default").skill("default-decision").orElseThrow().kind()).isEqualTo(SkillKind.JAVA);
+            assertThat(h.reloader.snapshot("default").skill("decision").orElseThrow().kind()).isEqualTo(SkillKind.JAVA);
             assertThat(h.views).hasSize(1);
         }
     }
@@ -62,7 +62,7 @@ class TypeSafeConsumerTest {
             var ticket = Map.<String,Object>of("token", "source fidelity", "amount", new BigDecimal("0.12345678901234567890123456789"));
             var caller = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
-            assertThatThrownBy(() -> h.skills.invoke("triage", Map.of("ticket", ticket)))
+            assertThatThrownBy(() -> h.skills.invoke("default", "triage", Map.of("ticket", ticket)))
                     .isInstanceOf(org.springframework.security.access.AccessDeniedException.class);
             assertThat(h.provider.getRequestCount()).isZero();
             org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(caller);
@@ -71,7 +71,7 @@ class TypeSafeConsumerTest {
             response.put("unknown", "retained");
             h.response(JSON.writeValueAsString(response));
             h.response(JSON.writeValueAsString(response));
-            String transformedResult = h.skills.invoke("triage", Map.of("ticket", ticket), h.views::add);
+            String transformedResult = h.skills.invoke("default", "triage", Map.of("ticket", ticket), h.views::add).text();
             String directResult = h.invoke(expected);
             assertThat(JSON.readTree(transformedResult)).isEqualTo(response);
             assertThat(JSON.readTree(directResult)).isEqualTo(response);
@@ -112,7 +112,7 @@ class TypeSafeConsumerTest {
             invalidModel.put("model", " ");
             h.publish(List.of(nativeLeaf("decision"), transformedLeaf("invalid", JSON.writeValueAsString(invalidModel))), h.settings());
             assertThatThrownBy(() -> h.invoke(invalidModel)).isInstanceOf(SkillException.class).hasStackTraceContaining("input.model:");
-            assertThatThrownBy(() -> h.skills.invoke("invalid", Map.of())).isInstanceOf(SkillException.class).hasStackTraceContaining("input.model:");
+            assertThatThrownBy(() -> h.skills.invoke("default", "invalid", Map.of())).isInstanceOf(SkillException.class).hasStackTraceContaining("input.model:");
 
             for (String type : List.of("box", "image", "other")) {
                 assertThatThrownBy(() -> h.invoke(nativeRequest("text", type)))

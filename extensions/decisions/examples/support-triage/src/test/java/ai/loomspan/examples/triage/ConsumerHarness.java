@@ -60,7 +60,7 @@ final class ConsumerHarness implements AutoCloseable {
         });
         if (!quotas.isEmpty()) session.put("quotas", quotas);
         String configuration = "loomspan:\n  executor-config:\n    default:\n      typesafe: " + JSON.writeValueAsString(settings) + "\n"
-                + "  connections:\n    local: {driver: openai, base-url: '" + planner.url("/v1") + "', api-key-ref: planner-key, provider-retry: {enabled: false}}\n"
+                + "  connections:\n    local: {driver: openai, base-url: '" + planner.url("/v1") + "', api-key: {$var: planner-key}, provider-retry: {enabled: false}}\n"
                 + "  models:\n    local: {connection: local, provider-model: fixture}\n  execution-trace: {persistence: always}\n"
                 + "  session: " + JSON.writeValueAsString(session) + "\n";
         try (var update = reloader.prepare("default", documents, new ExecutionConfiguration(configuration), Map.of("planner-key", "planner-test-key"))) { reloader.publish(update); }
@@ -82,7 +82,7 @@ final class ConsumerHarness implements AutoCloseable {
         var request = new LinkedHashMap<String,Object>(); request.put("model", "jev-latest"); request.put("state", state); request.put("questions", Map.of("identity/kept", question));
         return request;
     }
-    String invoke(Map<String,Object> input) { return skills.invoke("decision", input, views::add); }
+    String invoke(Map<String,Object> input) { return skills.invoke("default", "decision", input, views::add).text(); }
     void response(String body) { provider.enqueue(new MockResponse().setHeader("Content-Type", "application/json").setBody(body)); }
     RecordedRequest take() throws Exception { return provider.takeRequest(2, TimeUnit.SECONDS); }
     List<JsonNode> trace() throws Exception { return trace(views.getLast().sessionId()); }
