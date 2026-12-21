@@ -52,6 +52,9 @@ final class ConsumerHarness implements AutoCloseable {
                         org.springframework.security.core.authority.AuthorityUtils.createAuthorityList("ROLE_SUPPORT_TRIAGE")));
     }
     void publish(List<SkillDocument> documents, Map<String,Object> settings) {
+        publish("default", NamespaceVisibility.PRIVATE, documents, settings);
+    }
+    void publish(String namespace, NamespaceVisibility visibility, List<SkillDocument> documents, Map<String,Object> settings) {
         var session = new LinkedHashMap<String,Object>();
         var quotas = new LinkedHashMap<String,Object>();
         options.forEach((key, value) -> {
@@ -59,11 +62,11 @@ final class ConsumerHarness implements AutoCloseable {
             else if (key.startsWith("loomspan.session.")) session.put(key.substring("loomspan.session.".length()), value);
         });
         if (!quotas.isEmpty()) session.put("quotas", quotas);
-        String configuration = "loomspan:\n  executor-config:\n    default:\n      typesafe: " + JSON.writeValueAsString(settings) + "\n"
+        String configuration = "loomspan:\n  executor-config:\n    " + namespace + ":\n      typesafe: " + JSON.writeValueAsString(settings) + "\n"
                 + "  connections:\n    local: {driver: openai, base-url: '" + planner.url("/v1") + "', api-key: {$var: planner-key}, provider-retry: {enabled: false}}\n"
                 + "  models:\n    local: {connection: local, provider-model: fixture}\n  execution-trace: {persistence: always}\n"
                 + "  session: " + JSON.writeValueAsString(session) + "\n";
-        try (var update = reloader.prepare("default", documents, new ExecutionConfiguration(configuration), Map.of("planner-key", "planner-test-key"))) { reloader.publish(update); }
+        try (var update = reloader.prepare(namespace, documents, new ExecutionConfiguration(configuration), visibility, Map.of("planner-key", "planner-test-key"))) { reloader.publish(update); }
     }
     void publishNative() { publish(List.of(nativeLeaf("decision")), settings()); }
     Map<String,Object> settings() { return Map.of("api_key", "namespace-test-key", "base_url", provider.url("/prefix").toString()); }

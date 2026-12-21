@@ -5,12 +5,18 @@ import java.util.Map;
 
 /** Immutable invocation-local settings; no credential or environment resolver. */
 record TypeSafeSettings(URI endpoint, String apiKey) {
-    static TypeSafeSettings capture(Map<String, Object> executor) {
-        String key = setting(executor, "api_key", null);
-        String base = setting(executor, "base_url", "https://api.typesafe.ai");
+    static TypeSafeSettings capture(Map<String, Object> executor, Map<String, Object> consumer) {
+        for (String name : executor.keySet())
+            if (!java.util.Set.of("api_key", "base_url").contains(name)) throw invalid("executorConfig." + name, "unsupported field/capability");
+        for (String name : consumer.keySet())
+            if (!"api_key".equals(name)) throw invalid("consumerExecutorConfig." + name, "unsupported field/capability");
+        boolean consumerKey = consumer.containsKey("api_key");
+        String keyPath = consumerKey ? "consumerExecutorConfig.api_key" : "executorConfig.api_key";
+        String key = setting(consumerKey ? consumer : executor, "api_key", null, keyPath);
+        String base = setting(executor, "base_url", "https://api.typesafe.ai", "executorConfig.base_url");
         for (int i = 0; i < key.length(); i++) {
             char c = key.charAt(i);
-            if (c < 32 || c > 126) throw invalid("executorConfig.api_key", "must contain only HTTP header characters");
+            if (c < 32 || c > 126) throw invalid(keyPath, "must contain only HTTP header characters");
         }
         try {
             URI uri = new URI(base).parseServerAuthority();
@@ -29,10 +35,10 @@ record TypeSafeSettings(URI endpoint, String apiKey) {
         }
     }
 
-    private static String setting(Map<String, Object> executor, String name, String fallback) {
+    private static String setting(Map<String, Object> executor, String name, String fallback, String path) {
         Object value = executor.getOrDefault(name, fallback);
         if (!(value instanceof String text) || text.isBlank()) {
-            throw invalid("executorConfig." + name, "must be a nonblank string");
+            throw invalid(path, "must be a nonblank string");
         }
         return text;
     }

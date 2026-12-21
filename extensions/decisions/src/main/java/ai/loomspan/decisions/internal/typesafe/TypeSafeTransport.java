@@ -70,7 +70,7 @@ public final class TypeSafeTransport implements AutoCloseable {
         Objects.requireNonNull(invocation, "invocation");
         checkLive(invocation);
         int maxAttempts = TypeSafeRequest.maxAttempts(invocation.skillConfig());
-        TypeSafeSettings settings = TypeSafeSettings.capture(invocation.executorConfig());
+        TypeSafeSettings settings = TypeSafeSettings.capture(invocation.executorConfig(), invocation.consumerExecutorConfig());
         byte[] body = Objects.requireNonNull(preparedJson, "preparedJson").clone();
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             checkLive(invocation);

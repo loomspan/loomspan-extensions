@@ -15,6 +15,19 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TypeSafeTransportTest {
+    @Test void rejectsConsumerDestinationOrMalformedCredentialBeforeSending() throws Exception {
+        try (var server = new MockWebServer(); var transport = new TypeSafeTransport(FAST)) {
+            var invocation = invocation(server);
+            for (Map<String,Object> consumer : java.util.List.of(Map.<String,Object>of("base_url", server.url("/").toString()),
+                    Map.<String,Object>of("api_key", "bad\r\nheader"), Map.<String,Object>of("unknown", true))) {
+                when(invocation.consumerExecutorConfig()).thenReturn(consumer);
+                assertThatThrownBy(() -> transport.send("{}".getBytes(StandardCharsets.UTF_8), invocation))
+                        .hasMessageContaining("consumerExecutorConfig");
+            }
+            assertThat(server.getRequestCount()).isZero();
+        }
+    }
+
     @ParameterizedTest @ValueSource(strings = {"mixed-json-request.json", "mixed-text-request.json"})
     void preservesPreparedRequestsAndCompleteEnvelopes(String fixtureName) throws Exception {
         try (var server = new MockWebServer(); var transport = new TypeSafeTransport(FAST)) {
@@ -42,16 +55,18 @@ class TypeSafeTransportTest {
             var invocation = invocation(server);
             when(invocation.executorConfig()).thenReturn(Map.of("api_key", "old", "base_url", server.url("/old").toString()),
                     Map.of("api_key", "new", "base_url", "http://localhost:1/new"));
+            when(invocation.consumerExecutorConfig()).thenReturn(Map.of("api_key", "consumer-old"), Map.of("api_key", "consumer-new"));
             byte[] body = fixture("mixed-json-request.json");
             transport.send(body, invocation);
             assertThat(server.getRequestCount()).isEqualTo(2);
             for (int i = 0; i < 2; i++) {
                 var request = server.takeRequest();
                 assertThat(request.getPath()).isEqualTo("/old/v1/systemone");
-                assertThat(request.getHeader("Authorization")).isEqualTo("Bearer old");
+                assertThat(request.getHeader("Authorization")).isEqualTo("Bearer consumer-old");
                 assertThat(request.getBody().readByteArray()).isEqualTo(body);
             }
             verify(invocation, times(1)).executorConfig();
+            verify(invocation, times(1)).consumerExecutorConfig();
         }
     }
 
@@ -227,8 +242,10 @@ class TypeSafeTransportTest {
             };
             first.setDispatcher(dispatcher); second.setDispatcher(dispatcher);
             var a = invocation(first); var b = invocation(second);
-            when(a.executorConfig()).thenReturn(Map.of("api_key","key-a","base_url",first.url("/a").toString()));
-            when(b.executorConfig()).thenReturn(Map.of("api_key","key-b","base_url",second.url("/b").toString()));
+            when(a.executorConfig()).thenReturn(Map.of("base_url",first.url("/a").toString()));
+            when(a.consumerExecutorConfig()).thenReturn(Map.of("api_key","key-a"));
+            when(b.executorConfig()).thenReturn(Map.of("base_url",second.url("/b").toString()));
+            when(b.consumerExecutorConfig()).thenReturn(Map.of("api_key","key-b"));
             var fa=workers.submit(() -> transport.send(new byte[]{65},a)); var fb=workers.submit(() -> transport.send(new byte[]{66},b));
             try { assertThat(entered.await(2,TimeUnit.SECONDS)).isTrue(); } finally { release.countDown(); }
             fa.get(3,TimeUnit.SECONDS); fb.get(3,TimeUnit.SECONDS);

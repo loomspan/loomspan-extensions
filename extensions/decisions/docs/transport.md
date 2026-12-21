@@ -9,14 +9,18 @@ invocation thread; the watchdog does no I/O. There are no background I/O workers
 
 ## Captured settings
 
-The transport captures the invocation's executor namespace settings once per send.
+The transport captures owner endpoint and selected consumer-or-owner key once per invocation before retries.
 
 | Setting | When absent |
 | --- | --- |
-| `executorConfig.api_key` | Fail before send |
+| `consumerExecutorConfig.api_key` | Use owner `executorConfig.api_key`; fail if both absent |
 | `executorConfig.base_url` | Default to `https://api.typesafe.ai` |
 
-Present null, blank or non-string values fail at the corresponding path. Valid
+Only owner `base_url` selects a destination. Consumer `base_url` is rejected for
+all values, and unknown owner/consumer settings fail at their corresponding paths.
+Consumer key presence selects it even when malformed; fallback occurs only on
+omission. An unselected owner key need not be valid or present.
+Present null, blank or non-string selected values fail at the corresponding path. Valid
 nonblank ASCII HTTP-header credential values retain their spaces and characters.
 Controls and non-ASCII header characters fail validation. Applications supply
 resolved values directly in the executor map.

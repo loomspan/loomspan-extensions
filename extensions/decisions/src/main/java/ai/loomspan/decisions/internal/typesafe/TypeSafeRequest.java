@@ -24,8 +24,7 @@ final class TypeSafeRequest {
         return count.intValueExact();
     }
 
-    static byte[] prepare(Map<String, Object> executor, Map<String, Object> input) {
-        fields(executor, Set.of("api_key", "base_url"), "executorConfig");
+    static byte[] prepare(Map<String, Object> input) {
         var request = object(copy(input, "input", new IdentityHashMap<>(), 0), "input");
         validate(request);
         byte[] result = JSON.writeValueAsBytes(request);

@@ -29,7 +29,7 @@ class TypeSafeRequestTest {
     }
 
     private static JsonNode build(Map<String, Object> input) {
-        return JSON.readTree(TypeSafeRequest.prepare(Map.of(), input));
+        return JSON.readTree(TypeSafeRequest.prepare(input));
     }
 
     @Test void nativeInputIsTheCompleteRequest() {
@@ -46,7 +46,7 @@ class TypeSafeRequestTest {
         var input = withState(state);
         var expected = JSON.readTree(JSON.writeValueAsBytes(input));
 
-        byte[] bytes = TypeSafeRequest.prepare(Map.of(), input);
+        byte[] bytes = TypeSafeRequest.prepare(input);
         assertThat(JSON.readTree(JSON.writeValueAsBytes(input))).isEqualTo(expected);
         state.put("nested", List.of("changed"));
         var body = JSON.readTree(bytes);
@@ -127,7 +127,7 @@ class TypeSafeRequestTest {
         }
     }
 
-    @Test void rejectsUnknownLeafAndExecutorKeys() {
+    @Test void rejectsUnknownLeafKeys() {
         var oldValues = Map.of("request", request(), "bindings", Map.of("/state", "/ticket"), "api_key", "key",
                 "base_url", "http://localhost", "extra", true);
         for (var entry : oldValues.entrySet()) {
@@ -136,7 +136,5 @@ class TypeSafeRequestTest {
                         .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("skillConfig." + entry.getKey() + ":");
             }
         }
-        assertThatThrownBy(() -> TypeSafeRequest.prepare(Map.of("api_key", "valid", "extra", true), request()))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("executorConfig.extra:");
     }
 }

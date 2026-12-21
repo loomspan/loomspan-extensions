@@ -38,7 +38,9 @@ The root POM only aggregates local builds; this artifact owns its version.
 
 Supply the complete native request as skill input, or use Framework's JSLT
 transform to build it from the leaf's business input. The leaf uses resolved
-connection settings from the captured executor namespace map.
+owner endpoint settings from `executorConfig()` and optional namespace key from
+`consumerExecutorConfig()`. The consumer is the executing YAML leaf's namespace,
+including when reached through a foreign parent. See [executor settings](docs/executor.md).
 
 ## Local build
 

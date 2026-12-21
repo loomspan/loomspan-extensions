@@ -219,3 +219,16 @@ exposes real Boot startup, public publication/invocation/observer, HTTP stub que
 captured requests and canonical file reading. Reuse these seams for publication,
 concurrency, lifecycle, accounting, diagnostic-fault and Console/MCP qualification
 without replacing the transport or rebuilding the application harness.
+
+## Shared namespace executor qualification
+
+`PublicationConsumerTest#foreignLeavesAndParentUseConsumerKeysWithRetainedPublicationCapture`
+uses the installed pack and local HTTP server with a Public default owner gateway,
+two billing leaves, another consumer and a support parent. Owner endpoint,
+consumer API key and leaf retry limit remain separate. A billing-only publication
+rotates fresh requests while a retained `SkillInvocationHandoff` sends the original
+key. Omitting consumer settings uses the owner key when present; absent keys and
+consumer URLs fail before HTTP. This verifies local composition and transport;
+it does not measure hosted accuracy or account access. See
+[executor configuration](../../docs/executor.md#shared-owner-and-namespace-consumer-configuration)
+for complete startup and publication examples.
