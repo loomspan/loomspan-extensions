@@ -26,18 +26,17 @@ and resource bytes before any output transform.
   Writes without a result set produce `affectedRows` including zero.
   Preserve aliases and case. Duplicate labels fail even on empty results
   with the label, one-based positions and alias guidance.
-- [ ] Values match the design for booleans, whitespace and empty text, exact
-  decimals, temporal precision and offsets, UUIDs, JSON and JSONB scalars and
-  structures, and multidimensional native arrays with null elements.
-  Bind a returned array passed to another skill as one JSONB value.
-  Unmapped non-null values require driver text and fail if unavailable.
-  Failed explicit conversion never silently falls back to text. SQL NULL
-  and JSON null both produce JSON null.
-- [ ] Assert the actual serialized types. Text resembling numbers or booleans
-  stays text. Both JSON types preserve native values. Use `BigDecimal` for
-  NUMERIC and DECIMAL without a double conversion. Preserve microseconds,
-  the TIMETZ offset and unzoned values. Normalize TIMESTAMPTZ to UTC.
-  UUIDs are lowercase and hyphenated. Explicit casts to text remain strings.
+- [ ] Check actual serialized values against the linked result mappings.
+  Preserve booleans, whitespace, empty strings and text resembling numbers
+  or booleans. Keep explicit casts to text as strings. Preserve numeric
+  precision, using `BigDecimal` for NUMERIC and DECIMAL without conversion
+  through double. Preserve microseconds, TIMETZ offsets and unzoned values.
+  Normalize TIMESTAMPTZ to UTC. Return lowercase, hyphenated UUIDs.
+- [ ] Preserve JSON and JSONB scalars and structures, multidimensional native
+  arrays and null elements. SQL NULL and JSON null both yield JSON null.
+  A returned array passed to another skill binds as one JSONB value.
+  Require driver text for unmapped non-null values and fail if unavailable.
+  Fail explicit conversion errors without falling back to text.
 - [ ] Direct handles and output-only transforms work without a binary list.
   Resolve each non-null parameter named in `config.binary_parameters` through
   `invocation.resources().resolve(...)` after any input transform, including
@@ -46,15 +45,16 @@ and resource bytes before any output transform.
   text, including `ref://` strings. Missing, invalid, expired or foreign-session
   resource inputs fail before SQL. Explicit nulls bind SQL NULL.
 - [ ] Stream non-null BYTEA through `invocation.resources().create(...)` and
-  return its reference string under the column label. Verify identical bytes, including
-  a zero-byte resource. SQL NULL produces no resource. Verify stream closure,
-  access expiry, cancellation, partial failures and independent session limits.
-- [ ] Exact limits succeed and one row or byte over fails, including across
-  multiple rows. Count the serialized UTF-8 envelope, labels, escaping,
-  multibyte text, references and bytes of every created resource once.
-  Count returned rows including writes with `RETURNING` before transforms.
-  Exclude update counts from the row
-  cap and preserve successful SQL `LIMIT` results.
+  return its reference string under the column label. Verify identical
+  bytes, including a zero-byte resource. SQL NULL produces no resource.
+  Cover stream closure, access expiry, cancellation, partial failures and
+  independent session limits.
+- [ ] At the exact row and byte limits, succeed. One row or byte over must
+  fail, including across multiple rows. Count the UTF-8 envelope, labels,
+  escaping, multibyte text, references and bytes of each created resource
+  once. Count rows before transforms, including writes with `RETURNING`.
+  Exclude update counts from the row cap and preserve successful SQL `LIMIT`
+  results.
 - [ ] A generated large result and an oversized individual value demonstrate
   early termination without materializing the full result. Verify JDBC and
   stream cleanup after failure. Record pgJDBC buffering and transaction

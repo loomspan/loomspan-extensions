@@ -21,51 +21,46 @@ example. PostgreSQL has its own POM, dependencies, tests, fixtures, example,
 documentation and version under `extensions/postgresql`. Keep the root POM
 aggregation-only. Installing Decisions alone must never require PostgreSQL.
 
-Before PR 2.1, install a Framework build containing
-[PR 41](https://github.com/loomspan/loomspan-framework/blob/f15e112010e3bd432df627f01e93a95d28e449cb/ai/thoughts/tickets/loomspan-pr-41-executor-configuration-by-name.md).
-That change removes `@SkillExecutor.config` and derives optional configuration
-entries from the resolved local executor name. Coordinate the Decisions
-update in Extensions against that build.
-Remove explicit selectors and redundant empty entries. Its test-only
-`probe` executor needs its own `probe` settings when it delegates to TypeSafe.
-Rebuild Decisions and verify the installed consumer, including the default
-endpoint when owner settings are absent and zero requests for missing consumer
-credentials. Keep these compatibility changes separate from PostgreSQL behavior.
+Framework [PR 41](https://github.com/loomspan/loomspan-framework/blob/f15e112010e3bd432df627f01e93a95d28e449cb/ai/thoughts/tickets/loomspan-pr-41-executor-configuration-by-name.md)
+selects optional configuration by executor name. Decisions adopted that
+contract in `826348d`, including separate settings for its test probe.
+Before PR 2.1, verify the resolved Framework build contains PR 41. Rebuild
+Decisions against it and verify the installed consumer. Check the default
+endpoint when the owner entry is absent and zero requests when consumer
+credentials are missing. Keep Decisions work separate from PostgreSQL.
 
 Use Framework's supported public API and reference-only `@SkillExecutor`
 contract. Framework owns publication, validation of business schemas, transforms,
 session resources and invocation lifecycle. The pack owns database settings,
-SQL, JDBC, pools and enforcement of operator limits. No Framework internals,
+SQL, JDBC, connection lifecycle and enforcement of operator limits. No Framework internals,
 new shared extension layer, database provisioning or Cloud changes are in scope.
 
 ## Delivery order
 
 PG identifiers track outcomes independently of ticket and PR numbers.
-The initial grouping below sizes work for Astra Medium. When drafting tickets,
-combine related changes that share a verification path. Split a group if a
-discovery makes it difficult to implement and review in one context.
+The five local tickets below group work that shares a verification path.
 
 | ID | Outcome | Depends on |
 | --- | --- | --- |
 | PG1 | Independent pack and verified integration baseline | Name-based Framework build and matching Decisions consumer |
 | PG2 | Named connections, operator policy and TLS | PG1 |
 | PG3 | Single-statement SQL and prepared parameter binding | PG1 |
-| PG4 | Bounded pools and publication lifecycle | PG2 |
+| PG4 | Bounded per-invocation connections and cleanup | PG2 |
 | PG5 | Typed results and incremental limits | PG3 |
 | PG6 | Callable YAML example through the installed executor | PG4, PG5 |
 | PG7 | Binary resource binding, results and combined limits | PG3, PG5 |
 | PG8 | Consumer qualification, documentation and V1 evidence | PG6, PG7 |
 | PG9 | Supabase verification and provider guidance | PG8, separate from V1 |
 
-### Proposed Extensions tickets
+### Extensions tickets
 
-| Order | Outcomes | Acceptance focus |
+| Ticket | Outcomes | Acceptance focus |
 | --- | --- | --- |
-| 1 | PG1 + PG2 | Independent build, configuration ownership and connection policy |
-| 2 | PG3 | SQL syntax, rejection before execution and prepared binding |
-| 3 | PG4 | Pool ownership, bounded concurrency and lifecycle |
-| 4 | PG5 + PG7 | Complete conversion and byte accounting, including resource streams |
-| 5 | PG6 + PG8 local work | Installed execution, cross-ticket regressions, example and documentation |
+| [PR 2.1](../tickets/postgresql-pr-2.1-pack-configuration-and-tls.md) | PG1 + PG2 | Independent build, Framework contracts, settings and TLS |
+| [PR 2.2](../tickets/postgresql-pr-2.2-sql-and-parameter-binding.md) | PG3 | SQL boundaries and prepared binding |
+| [PR 2.3](../tickets/postgresql-pr-2.3-connection-lifecycle.md) | PG4 | Admission, connection ownership and cleanup |
+| [PR 2.4](../tickets/postgresql-pr-2.4-results-and-binary-resources.md) | PG5 + PG7 | Typed results and byte accounting across JSON and resource streams |
+| [PR 2.5](../tickets/postgresql-pr-2.5-executor-and-installed-consumer.md) | PG6 + PG8 local work | Installed executor, customer example, regression checks and live handoff |
 
 The fourth ticket can exercise resource behavior through Framework test
 fixtures. The fifth proves the entire path through the installed JAR. Plan a
@@ -91,15 +86,16 @@ Use the [extension identity](../future/data-extension.md#extension-identity)
 and [integration dependencies](../future/data-extension.md#integration-dependencies).
 Build and install the module independently. Establish deterministic JDBC
 fixtures using standard interfaces and test credentials. Record the actual
-Java, Maven, Framework, Boot, pgJDBC and HikariCP versions. Keep fixtures out
+Java, Maven, Framework, Boot and pgJDBC versions. Keep fixtures out
 of runtime dependencies. Level 1 requires no Docker, Testcontainers, database
 installation, Cloud guest or external credentials.
 
-- Verify the installed Framework artifact supports equivalent local configuration
-  views, isolated foreign configuration, captured generation IDs, retirement
-  notifications, cancellation, deadlines, diagnostics, resources and transforms.
-  Exercise the relevant contracts using public APIs. A matching snapshot name
-  alone cannot establish behavior.
+- Exercise the installed Framework's public APIs with test declarations.
+  Verify equivalent local configuration views, isolated foreign settings,
+  qualified leaf names from `skillName()`, retained settings across publication,
+  cancellation, deadlines, diagnostics, session resources and transforms.
+  These checks establish what later tickets can rely on. Matching snapshot
+  coordinates alone cannot establish behavior.
 - Prove repeatable setup and teardown with controlled connections. Confirm
   the pack can coexist with Decisions without eager database access or an
   unintended application DataSource. Do not ship a placeholder executor.
@@ -153,26 +149,24 @@ introducing a custom scanner. Leave resource-valued parameters to PG7.
   Show that rejected input never executes and that valid single statements
   pass through without a general allowlist.
 
-### PG4 — Connection pools, contention and retirement
+### PG4 — Per-invocation connections and contention
 
-Implement [pooling](../future/data-extension.md#connection-pooling),
-[generation lifecycle](../future/data-extension.md#generation-based-resource-lifecycle)
+Implement the [connection lifecycle](../future/data-extension.md#connection-lifecycle)
 and [bounded waits](../future/data-extension.md#resource-availability-and-contention).
 
-- Inject the PG2 policy into one engine-wide connection manager. Exercise
-  lazy HikariCP pools, shared housekeeping and isolation by consumer
-  generation and connection name. Cover identical republication, failed
-  publication, credential rotation, removal, independent owner publication
-  and retained work first acquiring a connection after replacement.
-- Use real HikariCP with controlled JDBC connections where practical.
-  Count open connections, including idle ones, and concurrent
-  operations across pools and generations. Prove all caps hold under contention,
-  connection creation failure and cancellation. Idle retirement can release
-  capacity without interrupting active work. Bound waits by acquisition
-  timeout and earlier Framework deadlines or cancellation.
-- Demonstrate retirement after retained work finishes, cleanup when callbacks
-  are missed, and shutdown without leaked pools or scheduler threads. Preserve
-  the agreed [session cleanup limits](../future/data-extension.md#database-session-cleanup).
+- With the PG2 policy and controlled JDBC connections, verify distinct
+  connections on repeated calls and cleanup on every exit. Check which
+  credentials and trust settings reach the driver when retained work first
+  connects after rotation or removal. Include failed, identical and separate
+  owner publications.
+- Count active operations per engine and executing YAML namespace across
+  skills, named connections and publications. Mix short and slow operations.
+  Verify republication preserves the allowance and that an application's
+  waiters leave spare engine capacity available to other applications.
+- Test one shared acquisition budget across waiting and connecting, including
+  earlier Framework deadlines and cancellation. Cover connection failure,
+  late completion and shutdown. Verify no SQL starts after cancellation and
+  capacity recovers only after physical cleanup, without SQL replay.
 
 ### PG5 — Result fidelity and retrieval bounds
 
@@ -200,12 +194,14 @@ Register the reference-only `postgresql` executor through normal Boot discovery.
 Build a separate example under `extensions/postgresql/examples/customers`
 consuming the installed artifact and exercising the
 [customer skills](../future/data-extension.md#example-postgresql-skills).
-Use the real pool, binding and result paths from the preceding tickets.
+Use the connection, binding and result paths from the preceding tickets.
 
 - Prove the consumer resolves the packaged JAR without pack source or internal
   imports. Installation creates no callable skill. Declared YAML skills can
   create and find records with direct inputs, JSLT transforms, schemas and
-  complete results. Verify same-namespace and shared-executor invocations.
+  complete results. Verify local and shared-executor calls. Exercise a
+  foreign parent calling a leaf and check which application's allowance
+  the installed executor consumes.
 - Exercise [failures and retries](../future/data-extension.md#error-handling-and-retries).
   Preserve the cause and useful diagnostics including available SQLSTATE.
   Show no automatic SQL replay after a failure or ambiguous write outcome.
@@ -253,8 +249,8 @@ mvn -B -f extensions/postgresql/examples/customers/pom.xml clean verify
 Check the documented skill flow and expected JDBC operations locally.
 Recheck Decisions independently and with both packs installed. Include pack
 documentation for configuration ownership, TLS, policy restart, publication,
-SQL and type contracts, limits, diagnostics, committed writes, session state
-and resource lifetime. Record the tested combination without implying broader
+SQL and type contracts, limits, diagnostics, committed writes, connection
+and resource lifetimes. Record the tested combination without implying broader
 provider support. Release qualification does not publish an artifact.
 
 #### Level 2 — Standalone live PostgreSQL in Loomspan Cloud Test Suite
@@ -263,7 +259,7 @@ Add a standalone suite scenario in the WSL checkout. Reuse its Docker
 lifecycle and reporting facilities where practical. Provision a dedicated,
 disposable server with isolated data, roles and test certificates. Run a Java
 consumer against it without a Cloud installation or K3s guest. Use the actual
-packaged extension, Framework, pgJDBC and HikariCP. Exclude JDBC doubles.
+packaged extension, Framework and pgJDBC. Exclude JDBC doubles.
 
 Transfer the candidate JAR and POM with matching dependencies to the suite.
 Check the JAR digest against level 1 before running. Windows and WSL can have
@@ -275,7 +271,7 @@ scenario outcomes, observed database effects and cleanup in the suite report.
 | --- | --- |
 | PG2 | Verified TLS, per-connection CA isolation, hostname and trust failures, explicit plaintext opt-in and no downgrade |
 | PG3 | Actual prepared execution including casts, JSONB operators and repeated parameters, plus no effects for rejected SQL |
-| PG4 | Server connections under contention, idle retirement, generation isolation, credential rotation and shutdown |
+| PG4 | Fresh sessions, peak and final server connection counts, engine and application limits under mixed slow and short queries, credential rotation, cancellation and shutdown |
 | PG5 | Real type conversions, duplicate labels, large results, oversized values, incremental limits, driver buffering and transaction behavior |
 | PG6 | Documented customer example, committed writes after downstream failure, SQLSTATE, no replay, server-side cancellation and capacity recovery |
 | PG7 | Session resource round trips through BYTEA, empty and null content, combined byte limits and stream cleanup |
@@ -290,7 +286,7 @@ candidate after corrections. Local ticket completion can precede this evidence.
 
 After PG8, use an authorized live test project and isolated test data. Verify
 each intended connection mode separately, including TLS, parameter binding,
-read/write behavior and pool reuse. Record versions, outcomes and limitations.
+read/write behavior and connection cleanup. Record versions, outcomes and limitations.
 Publish setup guidance only for verified modes. Missing access leaves provider
 verification pending without blocking V1. See the
 [provider milestone](../future/data-extension.md#release-and-provider-verification).

@@ -22,9 +22,8 @@ Use `ai.loomspan.extensions` as both the Maven group ID and Java package
 prefix for official Loomspan extensions. Each extension has its own artifact,
 Java package and release version.
 
-Complete the [Decisions namespace migration](../tickets/decisions-namespace-migration.md)
-before implementing PostgreSQL so the reference extension demonstrates the
-agreed Maven and Java naming conventions.
+The [Decisions namespace migration](../tickets/decisions-namespace-migration.md)
+established these conventions for the reference extension.
 
 Each extension owns its implementation, configuration interpretation, resource
 management, lifecycle, and provider-specific behavior. Framework supplies
@@ -100,13 +99,13 @@ artifact. Level 3 qualifies the Cloud deployment separately.
 1. **Extensions** owns fast, deterministic pack tests and an independent
    consumer using the installed JAR. Exercise real Framework invocation,
    transforms and session resources with test doubles at the JDBC boundary.
-   Exercise HikariCP with controlled connections where practical. Routine
-   builds and ticket acceptance require no database, Docker or Cloud installation.
+   Routine builds and ticket acceptance require no database, Docker or Cloud
+   installation.
 2. **Loomspan Cloud Test Suite** owns live PostgreSQL verification. Run the
-   installed pack with Framework, pgJDBC and HikariCP against a disposable
-   PostgreSQL instance, independently of K3s and Cloud. Verify actual SQL
-   effects, type and binary fidelity, limits, cancellation, pool lifecycle,
-   credential rotation and TLS certificate validation. Missing or skipped
+   installed pack with Framework and pgJDBC against a disposable PostgreSQL
+   instance, independently of K3s and Cloud. Verify actual SQL effects, type
+   and binary fidelity, limits, cancellation, connection cleanup, credential
+   rotation and TLS certificate validation. Missing or skipped
    live verification blocks release. No hosted account is required.
 3. **Deployed Cloud** scenarios in the same suite verify publication,
    application and credential isolation, allowed public connectivity, private
@@ -137,9 +136,8 @@ Build the PostgreSQL extension in `loomspan-extensions`, using Decisions as the
 reference for Framework integration. Both the extension and the Cloud engine
 need a Framework build with name-based executor configuration and optional
 owner and consumer entries (Framework PR 41), same-namespace consumer
-configuration (PR 34.1),
-`consumerConfigGenerationId()` (PR 39), and the session resource API and
-transform support (PR 40 series). Verify the actual artifacts in the target
+configuration (PR 34.1), and the session resource API and transform support
+(PR 40 series). Verify the actual artifacts in the target
 environment before integration.
 
 Cloud owns outbound network protections across extensions. The authoritative
@@ -544,7 +542,7 @@ named connection. PostgreSQL manages statement-level transaction semantics.
 Reject explicit top-level transaction-control statements before sending SQL
 to PostgreSQL. This includes commands that start or end a transaction, manage
 savepoints or control prepared transactions. Report the unsupported command
-and explain that separate invocations cannot rely on the same pooled connection.
+and explain that each invocation opens a separate JDBC connection.
 
 The extension has no general statement allowlist. PostgreSQL permissions
 govern which operations the connection may perform, including schema changes
@@ -591,11 +589,10 @@ Unknown properties under this prefix and invalid values fail startup. Inject
 one immutable policy bean per engine. The prefix is separate from Framework's
 strict `loomspan` settings and contains no application connections or credentials.
 
-Changing resource limits, pool settings, timeouts or permitted SSL modes
-requires an engine restart. No invocation or namespace publication selects,
-refreshes or compares policies. Keep connection pools lazy. Startup, validation,
-publication and restoration must make zero application database connection
-attempts. Open connections only for explicit skill execution.
+Changing resource limits, timeouts or permitted SSL modes requires an engine
+restart. No invocation or namespace publication selects, refreshes or compares
+policies. Startup, validation, publication and restoration must make zero
+application database connection attempts.
 
 Applications can still publish changes to named connections, credentials and
 CA certificates without restarting the engine. This also applies when the
@@ -618,15 +615,12 @@ settings and reloadable quotas separate. Zero never means unlimited.
 
 | Operator setting | Default |
 | --- | --- |
-| Maximum concurrent database operations per engine | 10 |
-| Maximum open database connections per engine, including idle connections | 20 |
-| Maximum connections per pool | 1 |
-| Minimum idle connections per pool | 0 |
+| Maximum concurrent PostgreSQL operations per engine | 20 |
+| Maximum concurrent PostgreSQL operations per application | 5 |
 | Resource acquisition timeout | 5 seconds |
 | Query timeout | 30 seconds |
 | Maximum returned rows per invocation | 10,000 |
 | Maximum combined result size per invocation | 10 MiB (10,485,760 bytes) |
-| Idle connection retirement timeout | 5 minutes |
 | Permitted SSL modes | `verify-full` only |
 
 The PostgreSQL extension enforces operator-configured limits on query duration,
@@ -648,69 +642,64 @@ data. A result exactly at the limit is valid. If either the row count or the
 combined byte count exceeds its limit, stop retrieval and fail the skill
 explicitly without returning a truncated result.
 
-The operator also caps concurrent database operations and open database
-connections across all applications and named connections in the engine.
-Idle connections count toward the open connection limit.
+### Connection lifecycle
 
-The extension respects Framework cancellation signals and uses the shorter of
-the operator's timeout and any remaining Framework execution time. It uses
-the injected policy and Framework's live lifecycle signals to enforce these limits.
+Each invocation opens one fresh pgJDBC connection for its statement using the
+named connection captured in `consumerExecutorConfig()`. Close the result set,
+statement and connection on every exit, including failures during binding,
+streaming or cancellation. Skills cannot depend on session state carrying
+across calls.
 
-### Connection pooling
+V1 uses no connection pool. Each call pays for connection setup, TLS and
+authentication. The cost is most visible when a workflow makes several
+sequential calls to a distant database. Closing each connection eliminates
+idle sessions, cross-pool capacity accounting, session resets, housekeeping
+and generation retirement listeners.
 
-The PostgreSQL extension owns the HikariCP pools and shares one housekeeping
-scheduler across them within the engine. It creates pools on first use, isolates
-them by application and named connection, and respects the connection settings
-captured for each invocation.
-
-Retire idle connections so inactive applications can release capacity.
-
-The extension uses the injected policy to configure HikariCP
-to enforce each pool's maximum and enforces the aggregate connection limit
-across its pools. Pool lifecycle and resource accounting stay in the extension.
-
-### Generation-based resource lifecycle
-
-The extension keys each pool by the executing YAML skill's captured
-`consumerConfigGenerationId()` and named connection. Every successful
-application publication starts a fresh generation, even with identical settings.
-New work creates pools on first use. Pools never cross generations, so the
-extension does not compare configurations or credentials to decide reuse.
-A failed publication leaves the serving generation and its pools unchanged.
-
-Previously admitted work retains its original settings and uses its own
-generation's pools, even if it first requests a connection after republication.
-All generations share the engine's fixed operator limits. Publishing a separate
-executor owner namespace leaves application pools in place.
-
-Use Framework's `SkillReloader.onGenerationRetired()` notification to release
-the retired generation's pools once its work has finished. Keep independent
-idle cleanup and close all remaining pools at shutdown because retirement
-notifications are best effort.
-
-### Database session cleanup
-
-V1 relies on HikariCP's standard cleanup when a connection returns to the pool.
-The extension does not issue `DISCARD ALL` or add a custom session reset.
-
-HikariCP resets JDBC state it tracks. Session changes made through SQL, such as
-`SET TIME ZONE`, can persist when another invocation reuses that connection.
-Skill authors should keep statements self-contained and avoid relying on
-session state either persisting or being cleared between invocations.
+Retained work uses its captured settings even when it first connects after
+credential rotation or removal. A fresh invocation receives the latest
+successfully published settings. Failed publication leaves the serving
+settings unchanged. A separate owner publication cannot change application
+credentials. Publication has no effect on concurrency accounting.
 
 ### Resource availability and contention
 
-Following the TypeSafe transport in the Decisions extension, the PostgreSQL
-extension waits up to the operator's acquisition timeout for resources.
-An earlier Framework deadline or cancellation ends the wait sooner.
+The pack enforces two limits per engine. Every PostgreSQL operation counts
+against the engine total and one application total. The application key is
+the full namespace of the executing YAML skill, taken from Framework's
+qualified `SkillExecutorInvocation.skillName()`. For example, `billing:lookup`
+and `billing:report` share the `billing` allowance even when called by a
+support workflow through a shared executor.
 
-When the engine reaches its aggregate connection limit, the extension may
-retire idle connections to accommodate new requests without interrupting
-active operations.
+All skills, named connections and publications of an application share one
+allowance. If five operations are running when an application republishes,
+its next operation must wait for a slot under the default policy. The full
+namespace stays stable across publications and works in standalone Framework
+and Cloud. Each namespace has an independent allowance, even when one owner
+controls several applications. V1 provides no per-owner quota. Never use
+a generation ID, a Cloud naming convention or an application-supplied key
+to group operations.
 
-If the extension cannot acquire the required resources in time, the skill fails
-through Framework's existing failure and diagnostic mechanisms. The extension
-does not automatically retry execution.
+The engine default of 20 balances queueing against the cost of simultaneous
+connection setup and result processing. In a local pgJDBC experiment with
+20 ms of simulated round-trip latency, ten six-second queries occupied all
+ten slots. All 40 short requests timed out waiting five seconds. With 20
+slots all 40 completed. This experiment tested engine contention only.
+The application default of five caps one namespace at a quarter of the
+default engine capacity. Operators should size both limits for their workloads.
+
+Require both limits to allow admission before connecting. Work waiting
+for application capacity must leave engine capacity available to other
+applications. Hold both slots until physical work and cleanup finish.
+A caller timeout alone cannot release capacity. Account for driver
+cancellation traffic separately when verifying server connection counts.
+
+Use one acquisition budget for waiting and connecting. An earlier Framework
+deadline or cancellation ends the caller's wait. Close a late connection
+without executing SQL. Respect the query timeout, remaining Framework time
+and cancellation during execution and retrieval. Fail explicitly through
+Framework diagnostics when resources are unavailable. Never retry SQL
+automatically.
 
 Defer advanced scheduling, resource reservations, and prioritization until
 application requirements justify them.

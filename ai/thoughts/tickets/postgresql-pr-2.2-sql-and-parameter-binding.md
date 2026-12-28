@@ -10,8 +10,7 @@ when the input resembles SQL.
 
 - Enforce [statement boundaries](../future/data-extension.md#sql-execution-and-transactions)
   on the SQL from `skillConfig()`. Allow one statement and reject explicit
-  top-level transaction control. Separate invocations cannot depend on using
-  the same pooled connection. Leave database authorization to PostgreSQL.
+  top-level transaction control. Leave authorization to PostgreSQL.
 - Preserve PostgreSQL syntax under the [named parameter rules](../future/data-extension.md#named-parameter-syntax).
   Evaluate existing libraries against these cases before building a scanner.
 - Bind the final [executor input](../future/data-extension.md#sql-parameter-binding)
@@ -33,16 +32,14 @@ when the input resembles SQL.
   line and block comments preserve embedded punctuation. Both cast forms and
   JSONB `?`, `?|` and `?&` retain their meaning when prepared for pgJDBC.
   Record the library evaluation and any driver assumptions for live checks.
-- [ ] Positional `$1` and JDBC `?` placeholders, multiple statements and
-  explicit transaction commands produce zero executions, including when
-  preceded by comments. Diagnostics identify rejected transaction commands
-  and explain the connection lifetime. A valid single statement containing
-  quoted semicolons, a CTE, a function call or authorized DDL passes the
-  statement boundary without a general command allowlist.
-- [ ] Reject top-level transaction control before any SQL reaches PostgreSQL,
-  including transaction start/end, savepoints and prepared transaction
-  control. Preserve transaction-like text inside quoted bodies. PostgreSQL
-  owns statement atomicity. No cross-invocation transaction state is added.
+- [ ] Reject positional `$1` and JDBC `?` placeholders, multiple statements
+  and top-level transaction control before sending SQL, including after
+  leading comments. Cover transaction start and end, savepoints and
+  prepared transaction commands. Name the rejected transaction command
+  and explain that each invocation uses a separate connection.
+- [ ] Accept a single statement containing quoted semicolons, transaction
+  text in quoted bodies, a CTE, a function call or authorized DDL without
+  a general command allowlist.
 
 ## Context
 

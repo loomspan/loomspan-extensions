@@ -11,7 +11,7 @@ pack and produces an identifiable candidate for live qualification.
 - Register the reference-only PostgreSQL executor once through normal Boot
   discovery. Use a Spring bean method annotated `@SkillExecutor(name = "postgresql")`
   with exactly one v1 `SkillExecutorInvocation`. Integrate PR 2.1–2.4
-  configuration, SQL, pooling, result and resource paths. Framework owns
+  configuration, SQL, connection, result and resource paths. Framework owns
   authorization, schema validation, transforms and session lifetime.
 - Implement [failure semantics](../future/data-extension.md#error-handling-and-retries)
   and enforce query timeout, earlier deadlines and cancellation across physical
@@ -28,24 +28,28 @@ pack and produces an identifiable candidate for live qualification.
 
 ## Acceptance criteria
 
-- [ ] Clean root validation, pack installation and separate consumer verification
-  follow the roadmap sequence. The example resolves the installed JAR without
-  pack source or internal imports. Boot discovers the executor exactly once.
-  Installation alone exposes no callable skill. Decisions works alone and
-  alongside PostgreSQL without an unintended DataSource. Both installed packs
-  start without placeholder executor entries. Verify the separate Spring Boot
-  policy prefix. Startup, validation, publication and restoration attempt
-  zero application database connections.
-- [ ] Declared create and find skills exercise the integrated pool, binding
-  and result paths. Verify expected JDBC operations, direct and JSLT inputs,
-  output transforms and schemas, empty results and complete business results.
-  Local and shared namespaces select the captured application's `postgresql`
-  entry by executor name, even when the shared owner omits it. A missing
-  consumer entry permits publication but fails on invocation before JDBC,
-  as do missing credentials. Neither case can fall back to the owner. Exercise
-  successful credential rotation and retained work through the installed
-  executor. A separate owner publication leaves running policy and pools intact.
-  Only engine restart applies changed operator properties.
+- [ ] Run the roadmap's clean root validation, pack installation and
+  independent consumer verification. Confirm the application resolves the
+  installed JAR without pack source or internal imports. Boot discovers the
+  executor once and exposes no callable skill until declared.
+- [ ] Run Decisions alone and alongside PostgreSQL. Verify the packaged
+  configuration loads the separate policy prefix without placeholder entries
+  or an unintended DataSource. Startup, validation, publication and restoration
+  make zero application database connection attempts.
+- [ ] Invoke the declared create and find skills. Verify a fresh connection
+  per call, prepared values, expected JDBC operations and complete business
+  results, including empty results. Exercise direct inputs, JSLT transforms,
+  output transforms and schemas.
+- [ ] Exercise application settings through the installed executor locally
+  and across namespaces. Resolve `postgresql` by name even with no owner
+  entry. A missing consumer entry or credentials permits publication but
+  fails invocation before JDBC, even with owner credentials available.
+  Verify retained and fresh calls across rotation, unchanged policy and
+  captured settings on separate owner publication, and policy changes only
+  after engine restart.
+- [ ] Invoke a shared PostgreSQL leaf from a foreign parent. Charge the
+  executing leaf application's allowance across republication. Verify the
+  parent and Java executor namespaces retain their own allowances.
 - [ ] Two skills round-trip binary content in one session through the installed
   pack. Verify expiry and combined JSON and resource accounting. An output
   transform that reduces the result cannot bypass a row or byte limit.
@@ -54,38 +58,36 @@ pack and produces an identifiable candidate for live qualification.
   `invocation.diagnostics().error(...)`, including available SQLSTATE.
   Propagate failure even if diagnostics fail. A simulated ambiguous write or
   downstream transform failure causes no replay or compensating rollback.
-- [ ] Controlled waits during acquisition, execution and retrieval show that
-  cancellation and the earlier applicable timeout stop work and release
-  physical resources. Distinguish acquisition and query timeouts. Exercise
-  a shorter Framework deadline and a shorter operator limit independently.
-  Verify capacity recovery and successful subsequent use.
-  A caller timeout alone cannot establish cleanup.
-- [ ] Close all earlier local deferrals and rerun affected checks on the final
-  candidate. Record prerequisites, commands, resolved versions, counts, skips,
-  limitations, installed JAR digest and matching POM location. Identify the
-  [mandatory live scenarios](../phases/postgresql-implementation-roadmap.md#level-2--standalone-live-postgresql-in-loomspan-cloud-test-suite)
-  for the same artifact. Include the resolved dependency versions and digest
-  comparison needed to identify it across Windows and WSL. Mark release
-  verification pending until all required live scenarios and teardown pass.
-  Corrections to the candidate require fresh qualification.
-- [ ] Pack and example guides cover setup, schema prerequisites, execution,
-  startup policy under `loomspan-extensions.postgresql`, application connections
-  under Framework's `loomspan.executor-config`, TLS, restart and publication,
-  SQL and type rules,
-  limits, diagnostics, committed writes, pooled session state and resource
-  expiry. Document the tested combination and distinguish local evidence
-  from live behavior. Make no unverified provider claims.
+- [ ] With controlled waits in acquisition, execution and retrieval, test
+  cancellation and each earlier deadline independently. Distinguish the
+  operator's acquisition and query timeouts from Framework deadlines.
+  Observe stream, result set, statement and connection cleanup and verify
+  subsequent work can use the recovered capacity. A caller timeout alone
+  cannot establish cleanup.
+- [ ] Close every local deferral and rerun affected checks on the final
+  candidate. Record prerequisites, commands, resolved versions, counts,
+  skips, limitations, installed JAR digest and matching POM location.
+  Hand off the [mandatory live scenarios](../phases/postgresql-implementation-roadmap.md#level-2--standalone-live-postgresql-in-loomspan-cloud-test-suite)
+  with the dependency versions and digest check for matching Windows and
+  WSL artifacts. Keep V1 pending until the same candidate passes setup,
+  every live scenario and teardown. Requalify after corrections.
+- [ ] Pack and example guides explain installation, schema prerequisites,
+  the customer flow and the tested combination. Show operator settings under
+  `loomspan-extensions.postgresql` and application connections under
+  `loomspan.executor-config`. Cover TLS, restart, publication, SQL,
+  types, limits, diagnostics, committed writes, connection lifetime and
+  resource expiry. Distinguish local evidence from live behavior and avoid
+  unverified provider claims.
 
 ## Context
 
 GitHub PR 2, ticket 5 of 5. Covers [PG6](../phases/postgresql-implementation-roadmap.md#pg6--executor-failures-and-independent-consumer)
 and the Extensions portion of [PG8](../phases/postgresql-implementation-roadmap.md#pg8--release-qualification).
-Integrate [PR 2.3 pools](postgresql-pr-2.3-pool-lifecycle.md) and
+Integrate [PR 2.3 connection handling](postgresql-pr-2.3-connection-lifecycle.md) and
 [PR 2.4 results and resources](postgresql-pr-2.4-results-and-binary-resources.md)
-with the preceding configuration and binding work. Review all checkpoint
-handoffs. A skipped, failed or mismatched live run blocks V1 release.
-Artifact publication, Cloud deployment, suite implementation and Supabase
-verification remain separate.
+with the earlier configuration and binding work. Review all checkpoint
+handoffs. Artifact publication, Cloud deployment, suite implementation and
+Supabase verification remain separate.
 
 Use deterministic Extensions checks with test-only JDBC doubles. No database,
 Docker, Cloud installation or external credentials are needed for local
