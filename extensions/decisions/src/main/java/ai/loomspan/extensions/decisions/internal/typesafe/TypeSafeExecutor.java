@@ -11,7 +11,7 @@ public final class TypeSafeExecutor {
 
     public TypeSafeExecutor(TypeSafeTransport transport) { this.transport = transport; }
 
-    @SkillExecutor(name = "typesafe", config = "typesafe")
+    @SkillExecutor(name = "typesafe")
     public String execute(SkillExecutorInvocation invocation) {
         byte[] request = TypeSafeRequest.prepare(invocation.input());
         return json.writeValueAsString(transport.send(request, invocation));

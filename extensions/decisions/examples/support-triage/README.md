@@ -38,8 +38,8 @@ starts a local JDK HTTP stub on an ephemeral loopback port with `local-test-key`
 It publishes [triage.yaml](src/main/resources/triage.yaml) using `SkillReloader`,
 with application-resolved settings in `ExecutionConfiguration`, then calls
 `SkillTemplate.invoke` with namespace `default` and skill name `triage`.
-[application.yaml](src/main/resources/application.yaml) supplies
-the selected empty `loomspan.executor-config.default.typesafe` startup map.
+The application starts without TypeSafe settings and publishes
+`loomspan.executor-config.default.typesafe` with the skill.
 Installing the dependency creates reference-only `default:typesafe`, while the
 application explicitly declares the callable skill. Executor maps have no implicit
 environment fallback, `${...}` interpolation or native credential lookup.

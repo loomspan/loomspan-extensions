@@ -21,8 +21,8 @@ class LifecycleConsumerTest {
         assertThat(condition.getAsBoolean()).isTrue();
     }
     static void probe(ConsumerHarness h) {
-        h.publish(List.of(new SkillDocument("decision", transformedLeaf("decision", JSON.writeValueAsString(nativeRequest("state", "noul"))).yaml()
-                .replace("executor: typesafe", "executor: probe"))), h.settings());
+        h.publishProbe(List.of(new SkillDocument("decision", transformedLeaf("decision", JSON.writeValueAsString(nativeRequest("state", "noul"))).yaml()
+                .replace("executor: typesafe", "executor: probe"))));
     }
     static Thread caller(ConsumerHarness h, AtomicReference<Throwable> failure) {
         return Thread.ofPlatform().unstarted(() -> {
@@ -90,7 +90,7 @@ class LifecycleConsumerTest {
     @Test void progressingBodyIsCappedByAlreadySpentParentExecutionBudget() throws Exception {
         try (var h = new ConsumerHarness("loomspan.session.mission-timeout=1800ms")) {
             var leaf = new SkillDocument("decision", transformedLeaf("decision", JSON.writeValueAsString(nativeRequest("state", "noul"))).yaml().replace("executor: typesafe", "executor: probe"));
-            h.publish(List.of(leaf, new SkillDocument("parent", "name: parent\ndescription: Parent\nmodel: local\nallowed_skills: [{name: decision}]\n")), h.settings());
+            h.publishProbe(List.of(leaf, new SkillDocument("parent", "name: parent\ndescription: Parent\nmodel: local\nallowed_skills: [{name: decision}]\n")));
             h.planner.enqueue(AccountingConsumerTest.nativeResponse(List.of(AccountingConsumerTest.functionCall()), false).setBodyDelay(650, TimeUnit.MILLISECONDS));
             h.response("{\"slow\":\"" + "x".repeat(200) + "\"}");
             // A byte every 40ms progresses well below the inactivity limit but cannot finish in the remaining budget.

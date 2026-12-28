@@ -9,10 +9,11 @@ and autoconfigure packages are construction machinery, not supported extension A
 
 Applications declare ordinary `executor: typesafe` YAML leaves in `default` and
 invoke their names through `SkillTemplate`. Existing namespace visibility,
-configuration ownership, publication and authorization rules still apply. The
-executor receives `loomspan.executor-config.default.typesafe`; supply this map even
-if empty. Use a YAML Config Data source or public namespace publication for these
-raw maps, not flattened Spring property names that change arbitrary map keys.
+configuration ownership, publication and authorization rules still apply.
+Framework looks up `loomspan.executor-config.default.typesafe` by executor name.
+An absent entry supplies an empty map, so startup requires no TypeSafe settings.
+Each invocation requires the consumer's `api_key`. Use a YAML Config Data source
+or public namespace publication to preserve arbitrary map keys.
 
 ```yaml
 loomspan:
@@ -171,8 +172,9 @@ A billing leaf declares `executor: default:typesafe` and optionally
 `skillConfig()` supplies leaf settings. A support parent reaching billing uses
 billing's key. No business input is merged with configuration. For a local leaf,
 one entry containing `api_key` and `base_url` supplies equivalent immutable maps
-and equal generation IDs through both views. The mandatory owner selected map
-may omit `api_key` for foreign leaves; every leaf must supply its consumer key.
+and equal generation IDs through both views. For foreign leaves, the owner can
+omit the `typesafe` entry to use the default endpoint. The leaf's namespace
+must supply its own `api_key`.
 Unused consumer fields, including a different or malformed `base_url`, are ignored.
 
 Publish complete billing documents and only billing settings to rotate its key.
@@ -196,7 +198,7 @@ Publication replaces the complete target generation. Omitting billing's consumer
 entry clears it for fresh admissions, which then fail for a missing consumer key
 before HTTP; retained public handoffs keep both original
 maps. Another consumer and the owner generation ID remain unchanged. Framework
-rejects foreign publication sections even if empty. Generic selector/visibility
-rules are owned by Framework; required consumer credentials and owner endpoint selection
-are Decisions policy. `TypeSafeSettingsTest`, `TypeSafeTransportTest` and
+rejects foreign publication sections even if empty. Framework resolves maps by
+executor name and enforces visibility. Decisions requires consumer credentials
+and selects the owner endpoint. `TypeSafeSettingsTest`, `TypeSafeTransportTest` and
 `PublicationConsumerTest` cover local selection, HTTP, retries and retained capture.

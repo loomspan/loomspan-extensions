@@ -20,7 +20,7 @@ public final class ConsumerProbe {
     volatile UnaryOperator<SkillExecutorInvocation> instrument = UnaryOperator.identity();
     ConsumerProbe(ListableBeanFactory beans) { this.beans = beans; }
 
-    @SkillExecutor(name = "probe", config = "typesafe")
+    @SkillExecutor(name = "probe")
     public String execute(SkillExecutorInvocation invocation) throws Throwable {
         call = invocation; worker = Thread.currentThread(); entryRemaining = invocation.remainingTime().orElse(null); entered.countDown();
         try {
