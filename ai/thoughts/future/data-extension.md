@@ -11,13 +11,20 @@ Design the public API as a coherent whole. Make breaking changes where they
 improve the design and update affected callers and tests directly. Omit
 compatibility shims and migrations. Document only the intended behavior.
 
-Use Framework's configuration ownership model to protect shared resources.
-The operator sets resource limits in the executor owner's configuration. Each
-extension enforces the limits appropriate to its operations. Applications and
-skills cannot override those limits. Operator policy never supplies missing
-application settings or credentials.
+The engine operator sets resource limits to protect shared resources. Each
+extension enforces the limits appropriate to its operations. Applications
+and skills cannot override those limits. Operator policy never supplies
+missing application settings or credentials.
 
 ### Extension independence
+
+Use `ai.loomspan.extensions` as both the Maven group ID and Java package
+prefix for official Loomspan extensions. Each extension has its own artifact,
+Java package and release version.
+
+Complete the [Decisions namespace migration](../tickets/decisions-namespace-migration.md)
+before implementing PostgreSQL so the reference extension demonstrates the
+agreed Maven and Java naming conventions.
 
 Each extension owns its implementation, configuration interpretation, resource
 management, lifecycle, and provider-specific behavior. Framework supplies
@@ -62,14 +69,15 @@ reference for administering the storage service.
 
 ## Extension configuration
 
-Extensions use Loomspan Framework's existing executor configuration, skill
-configuration, variable resolution, and publication mechanisms. The Decisions
-extension illustrates how Framework delivers these settings. Each extension
-interprets and validates its settings and manages its runtime resources.
+Use Framework's executor configuration, skill configuration, variable
+resolution and publication mechanisms for application settings. Decisions
+illustrates how Framework delivers these settings. Each extension interprets
+and validates its settings and manages its runtime resources. PostgreSQL uses
+Spring Boot startup properties for its engine-wide operator policy.
 
-In Loomspan Cloud, extensions must never fall back to Cloud's own configuration
-or credentials. If required application settings are missing, the operation
-fails. This rule applies to every extension.
+In Loomspan Cloud, extensions must never use Cloud's own configuration or
+credentials to fill missing application settings. The operation fails instead.
+This rule applies to every extension.
 
 ## PostgreSQL extension
 
@@ -77,32 +85,103 @@ The first database extension will provide generic PostgreSQL connectivity using
 standard PostgreSQL protocols and drivers.
 
 The extension will operate independently of the database hosting provider and
-Loomspan Cloud. Supabase will be an initial integration and verification target,
-with provider-specific configuration guidance maintained within the extension's
-documentation.
+Loomspan Cloud.
 
 Provider-specific behavior will be accommodated through standard connection
 configuration wherever practical. Additional provider-specific extensions may be
 introduced when capabilities or authentication requirements justify them. Shared
 implementation components may be extracted as those needs emerge.
 
-Compatibility claims for individual hosting providers will be based on
-verification against those providers.
+### Release and provider verification
+
+V1 requires passing evidence from levels 1 and 2 for the same extension
+artifact. Level 3 qualifies the Cloud deployment separately.
+
+1. **Extensions** owns fast, deterministic pack tests and an independent
+   consumer using the installed JAR. Exercise real Framework invocation,
+   transforms and session resources with test doubles at the JDBC boundary.
+   Exercise HikariCP with controlled connections where practical. Routine
+   builds and ticket acceptance require no database, Docker or Cloud installation.
+2. **Loomspan Cloud Test Suite** owns live PostgreSQL verification. Run the
+   installed pack with Framework, pgJDBC and HikariCP against a disposable
+   PostgreSQL instance, independently of K3s and Cloud. Verify actual SQL
+   effects, type and binary fidelity, limits, cancellation, pool lifecycle,
+   credential rotation and TLS certificate validation. Missing or skipped
+   live verification blocks release. No hosted account is required.
+3. **Deployed Cloud** scenarios in the same suite verify publication,
+   application and credential isolation, allowed public connectivity, private
+   destination denial and recovery through supported Cloud interfaces.
+   Keep Cloud's backend database inaccessible to application skills.
+
+Schedule Supabase verification as the first separate milestone immediately
+after the core extension is complete. Test live connectivity and each connection
+mode intended for support. Publish Supabase setup guidance in the extension
+documentation only after successful verification. Limit provider compatibility
+claims to the providers and connection modes actually verified.
+
+### Extension identity
+
+| Property | Value |
+| --- | --- |
+| Display name | Loomspan PostgreSQL |
+| Module directory | `extensions/postgresql` |
+| Maven coordinates | `ai.loomspan.extensions:loomspan-postgresql` |
+| Initial version | `0.1.0-SNAPSHOT` |
+| Java package | `ai.loomspan.extensions.postgresql` |
+| Executor name | `postgresql` |
+| Framework configuration key | `postgresql`, derived from the executor name |
 
 ### Integration dependencies
 
 Build the PostgreSQL extension in `loomspan-extensions`, using Decisions as the
 reference for Framework integration. Both the extension and the Cloud engine
-need a Framework build with `consumerConfigGenerationId()` (PR 39) and the
-session resource API and transform support (PR 40 series). Verify the actual
-artifacts in the target environment before integration.
+need a Framework build with name-based executor configuration and optional
+owner and consumer entries (Framework PR 41), same-namespace consumer
+configuration (PR 34.1),
+`consumerConfigGenerationId()` (PR 39), and the session resource API and
+transform support (PR 40 series). Verify the actual artifacts in the target
+environment before integration.
 
-Cloud enforces [outbound network protections](../../security/network-isolation.md)
-across extensions. Keep deployment-specific destination restrictions out of
+Cloud owns outbound network protections across extensions. The authoritative
+policy is `ai/security/network-isolation.md` in the `loomspan-cloud` repository.
+Keep deployment-specific destination restrictions out of
 the PostgreSQL extension. Development can proceed independently. Verify the
 Cloud boundary before exposing arbitrary destinations to untrusted users.
 
 ### Named connections
+
+Read resource limits and permitted SSL modes only from the
+[engine startup policy](#operator-configuration-lifecycle).
+Read named connections and credentials only from `consumerExecutorConfig()`,
+which selects the executing YAML skill's namespace. Read the connection name,
+SQL and binary parameter declarations from `skillConfig()`.
+
+Declare `@SkillExecutor(name = "postgresql")`. Framework uses the resolved
+local executor name as one exact key under `loomspan.executor-config` in
+each namespace. Installation and publication require no placeholder entry.
+An omitted entry and an explicit empty map both yield an immutable empty map.
+An explicitly null, scalar or list entry fails structural validation.
+
+For example, an application in the `billing` namespace can configure its
+own connection even if the shared executor's owner supplies no settings.
+
+```yaml
+loomspan:
+  executor-config:
+    billing:
+      postgresql:
+        connections:
+          crm:
+            host: db.example.com
+            database: crm
+            username: app
+            password: { $var: CRM_PASSWORD }
+```
+
+For a same-namespace application, one entry supplies equivalent owner and
+consumer views. Always select connections from the consumer view. Never merge maps or use
+`executorConfig()` as a fallback. Missing connections or required credentials
+fail before opening a connection.
 
 Applications can define multiple named PostgreSQL connections in their executor
 configuration. Each skill selects a connection by name in its configuration.
@@ -127,11 +206,16 @@ credentials. V1 does not accept connection strings or arbitrary driver options.
 
 ### Transport security
 
-The operator controls permitted SSL modes through executor owner configuration.
-By default, only `verify-full` is permitted. It requires encryption, certificate
-chain validation, and hostname verification. Each named connection can select
-a permitted mode. The extension rejects prohibited modes and fails on
-certificate validation errors without falling back to a weaker mode.
+V1 supports only `verify-full` and `disable`. The default connection mode
+and the only mode permitted by default is `verify-full`. It requires encryption,
+certificate chain validation and hostname verification. Certificate validation
+failures fail the connection without a downgrade.
+
+For local development and isolated tests, an unencrypted connection requires
+both explicit operator permission for `disable` in the engine startup
+policy and `ssl_mode: disable` on the named connection. Omitting
+`ssl_mode` always selects `verify-full`. Reject unsupported or prohibited
+modes before connecting.
 
 V1 uses the configured Java trust store by default. Applications can supply an
 additional PEM-encoded CA certificate for a single named connection. Trust stays
@@ -268,12 +352,46 @@ returned column labels, including aliases. A single row stays in the array.
 An empty result is a successful response with `{"rows": []}`. The initial
 result omits `rowCount` because callers can use the array length.
 
+Check result metadata for duplicate column labels before reading any rows,
+even when the result set is empty. Compare the labels returned by the driver
+exactly, including case and any SQL aliases. If a label repeats, fail the skill
+and report the label and its one-based column positions. Recommend unique SQL
+aliases in the diagnostic. Never rename or discard columns automatically.
+
 Data modification statements without a result set return an object containing
 `affectedRows`, including when zero rows changed.
 
-The executor preserves structured JSONB values and represents SQL nulls as JSON
-nulls. Authors use Framework's `output_transform` to shape the business result
-and `output_schema` to validate it.
+Authors use Framework's `output_transform` to shape the business result and
+`output_schema` to validate it.
+
+#### JSON and JSONB results
+
+Return PostgreSQL `JSON` and `JSONB` columns as native JSON values. Preserve
+objects, arrays, strings, numbers and booleans. Both SQL `NULL` and JSON
+`null` return JSON null. Structured output does not guarantee preservation
+of formatting or duplicate object keys. Cast a column to `text` to retrieve
+its stored textual representation.
+
+Input binding remains unchanged. Objects and arrays bind as JSONB parameters.
+
+#### Default result mapping
+
+For a PostgreSQL type without an explicit result mapping, return the driver's
+textual representation as a JSON string. Preserve the text without interpreting
+its contents. SQL `NULL` remains JSON null. If the driver cannot supply text
+for a non-null value, fail the skill explicitly. A conversion failure for an
+explicitly mapped type also fails the skill.
+
+Authors can use SQL expressions or casts to choose another representation.
+Adding a dedicated mapping later can break callers that expect a string.
+
+#### Boolean and text results
+
+Return PostgreSQL `BOOLEAN` values as JSON booleans and `CHAR`, `VARCHAR`
+and `TEXT` values as JSON strings. Preserve the text returned by the driver,
+including whitespace and empty strings. Never infer another type from text
+such as `"00123"` or `"false"`. Preserve SQL `NULL` as JSON null. Apply
+these rules to native array elements as well.
 
 #### Numeric results
 
@@ -312,9 +430,10 @@ existing result conversion rules to each element. Preserve element order,
 null elements and multidimensional nesting. Omit PostgreSQL subscript bounds
 because JSON arrays cannot represent them.
 
-Return an empty array as `[]` and a SQL `NULL` array as JSON null. Both native
-arrays and JSONB arrays produce JSON arrays on output. Passing either result
-to another skill as an input array binds it as a single JSONB value.
+Return an empty array as `[]` and a SQL `NULL` array as JSON null. Native
+arrays and arrays in `JSON` or `JSONB` columns all produce JSON arrays on
+output. Passing any of these arrays to another skill binds it as a single
+JSONB value.
 
 #### Binary results
 
@@ -422,6 +541,15 @@ output_transform:
 Each PostgreSQL skill invocation executes a single SQL statement against a single
 named connection. PostgreSQL manages statement-level transaction semantics.
 
+Reject explicit top-level transaction-control statements before sending SQL
+to PostgreSQL. This includes commands that start or end a transaction, manage
+savepoints or control prepared transactions. Report the unsupported command
+and explain that separate invocations cannot rely on the same pooled connection.
+
+The extension has no general statement allowlist. PostgreSQL permissions
+govern which operations the connection may perform, including schema changes
+and administrative commands.
+
 Application authors may use PostgreSQL functions, common table expressions, and
 other native database capabilities to implement atomic operations involving
 multiple changes.
@@ -455,12 +583,70 @@ The extension does not automatically retry SQL execution. A database change
 may have committed before a failure became observable. Application authors
 design retry-safe operations where needed.
 
+### Operator configuration lifecycle
+
+The PostgreSQL pack binds `loomspan-extensions.postgresql` using Spring Boot
+`@ConfigurationProperties`. Validate the complete policy at engine startup.
+Unknown properties under this prefix and invalid values fail startup. Inject
+one immutable policy bean per engine. The prefix is separate from Framework's
+strict `loomspan` settings and contains no application connections or credentials.
+
+Changing resource limits, pool settings, timeouts or permitted SSL modes
+requires an engine restart. No invocation or namespace publication selects,
+refreshes or compares policies. Keep connection pools lazy. Startup, validation,
+publication and restoration must make zero application database connection
+attempts. Open connections only for explicit skill execution.
+
+Applications can still publish changes to named connections, credentials and
+CA certificates without restarting the engine. This also applies when the
+application and executor share a namespace. Only the operator settings are
+fixed. A single policy keeps aggregate limits consistent while old and new
+application generations overlap.
+
 ### Operator-controlled resource limits
 
+Only the engine operator can configure PostgreSQL resource limits in V1.
+Applications and skills cannot raise or lower them. Authors can use SQL
+`LIMIT` to request a subset of rows. Reaching that SQL limit is a successful
+query, while exceeding the operator's row limit fails the skill. Earlier
+Framework deadlines still apply.
+
+No explicit resource settings are required. Use these defaults for omitted
+settings in every deployment. Cloud overrides belong in the Java engine's
+trusted Spring Boot startup configuration. Keep Cloud's backend database
+settings and reloadable quotas separate. Zero never means unlimited.
+
+| Operator setting | Default |
+| --- | --- |
+| Maximum concurrent database operations per engine | 10 |
+| Maximum open database connections per engine, including idle connections | 20 |
+| Maximum connections per pool | 1 |
+| Minimum idle connections per pool | 0 |
+| Resource acquisition timeout | 5 seconds |
+| Query timeout | 30 seconds |
+| Maximum returned rows per invocation | 10,000 |
+| Maximum combined result size per invocation | 10 MiB (10,485,760 bytes) |
+| Idle connection retirement timeout | 5 minutes |
+| Permitted SSL modes | `verify-full` only |
+
 The PostgreSQL extension enforces operator-configured limits on query duration,
-returned rows, and result size in bytes for each invocation. If a result exceeds
-either size limit, the skill fails explicitly. The extension never silently
-truncates results.
+returned rows, and combined result size for each invocation.
+
+Count each row in the SQL result set before `output_transform`, including
+rows returned by writes with `RETURNING`. A write without a result set
+returns only `affectedRows`. Its value does not count toward the row limit.
+The separate row limit bounds per-row processing even when many small rows
+fit within the byte limit.
+
+Count the UTF-8 bytes of the complete JSON executor result before Framework
+applies `output_transform`. Include column labels, JSON syntax and resource
+references. Add the bytes streamed into each binary resource the invocation
+creates. Framework's session resource limits apply independently.
+
+Enforce the limits incrementally while retrieving rows and streaming binary
+data. A result exactly at the limit is valid. If either the row count or the
+combined byte count exceeds its limit, stop retrieval and fail the skill
+explicitly without returning a truncated result.
 
 The operator also caps concurrent database operations and open database
 connections across all applications and named connections in the engine.
@@ -468,7 +654,7 @@ Idle connections count toward the open connection limit.
 
 The extension respects Framework cancellation signals and uses the shorter of
 the operator's timeout and any remaining Framework execution time. It uses
-existing Framework configuration and lifecycle APIs to enforce these limits.
+the injected policy and Framework's live lifecycle signals to enforce these limits.
 
 ### Connection pooling
 
@@ -477,11 +663,9 @@ scheduler across them within the engine. It creates pools on first use, isolates
 them by application and named connection, and respects the connection settings
 captured for each invocation.
 
-The operator sets the maximum size of each pool, which defaults to one connection.
-Set `minimumIdle` to zero and retire idle connections so inactive applications
-can release capacity.
+Retire idle connections so inactive applications can release capacity.
 
-Framework delivers the operator's settings. The extension configures HikariCP
+The extension uses the injected policy to configure HikariCP
 to enforce each pool's maximum and enforces the aggregate connection limit
 across its pools. Pool lifecycle and resource accounting stay in the extension.
 
@@ -496,7 +680,8 @@ A failed publication leaves the serving generation and its pools unchanged.
 
 Previously admitted work retains its original settings and uses its own
 generation's pools, even if it first requests a connection after republication.
-All generations share the same operator-controlled aggregate limits.
+All generations share the engine's fixed operator limits. Publishing a separate
+executor owner namespace leaves application pools in place.
 
 Use Framework's `SkillReloader.onGenerationRetired()` notification to release
 the retired generation's pools once its work has finished. Keep independent
@@ -516,9 +701,8 @@ session state either persisting or being cleared between invocations.
 ### Resource availability and contention
 
 Following the TypeSafe transport in the Decisions extension, the PostgreSQL
-extension waits a bounded time for resources. The operator controls the
-acquisition timeout, which defaults to five seconds. An earlier Framework
-deadline or cancellation ends the wait sooner.
+extension waits up to the operator's acquisition timeout for resources.
+An earlier Framework deadline or cancellation ends the wait sooner.
 
 When the engine reaches its aggregate connection limit, the extension may
 retire idle connections to accommodate new requests without interrupting

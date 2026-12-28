@@ -114,6 +114,33 @@ Ordinary wrappers can make recoverable exceptions terminal. Standard tool callin
 can expose the exact message for correction. Direct calls throw and explicit
 steps terminate without a correction loop. Recovery never implies automatic replay.
 
+## Resource initialization and scalability
+
+Design for engines with many installed extensions and few active ones.
+Consider the cumulative cost of dependencies, startup work, memory, threads
+and retained resources across the installed packs.
+
+- Keep discovery, registration and configuration lightweight. Prefer immutable
+  operator settings bound at startup for engine-wide policy.
+- Defer expensive clients, SDK initialization, pools and background workers
+  until execution needs them. Justify eager allocation with a demonstrated
+  operational or consumer benefit. Installation, validation, publication and
+  restoration must never initiate application-directed external connections.
+- Prefer Spring lifecycle facilities and existing library capabilities over
+  custom initialization, scheduling or cleanup. Preserve thread safety,
+  configuration isolation, deadlines and cancellation during first use.
+- Reclaim expensive idle resources where practical. Release generation-owned
+  resources after retained work finishes and close remaining resources at
+  shutdown.
+
+### Design review questions
+
+- What does an installed extension allocate if no skill ever invokes it?
+- What remains allocated after its last invocation?
+- How would those costs accumulate across 100 installed extensions?
+- Which lifecycle responsibilities can Spring, Framework or a provider
+  library already handle?
+
 ## Production boundaries
 
 - Separate declared business inputs, trusted configuration and runtime metadata.

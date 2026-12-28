@@ -22,11 +22,15 @@ Boot and client dependencies and explains local dependency installation.
 
 ## Planning source
 
-The authoritative design and acceptance criteria remain in the sibling Framework
-checkout's [extraction roadmap](../loomspan-framework/ai/thoughts/phases/executor-packs-and-typesafe-extraction-roadmap.md).
-This is a local workspace link: keep `loomspan-framework` beside this repository
-when working from that plan. Its companion documents own research and source evidence.
-Do not copy the decision contracts into this repository.
+For PostgreSQL, use the [data extension design](ai/thoughts/future/data-extension.md)
+for product decisions and the [implementation roadmap](ai/thoughts/phases/postgresql-implementation-roadmap.md)
+for ticket order and acceptance evidence.
+
+For the Decisions extraction, the authoritative roadmap and its companion
+documents are archived in the sibling `loomspan-framework` repository. Read
+the roadmap from the last revision before its removal with
+`git -C ../loomspan-framework show ef6526fe:ai/thoughts/phases/executor-packs-and-typesafe-extraction-roadmap.md`.
+Keep the extraction contracts in Framework.
 
 ## Layout
 
