@@ -1,4 +1,4 @@
-package ai.loomspan.decisions.internal.typesafe;
+package ai.loomspan.extensions.decisions.internal.typesafe;
 
 import ai.loomspan.api.SkillExecutor;
 import ai.loomspan.api.extensions.v1.SkillExecutorInvocation;

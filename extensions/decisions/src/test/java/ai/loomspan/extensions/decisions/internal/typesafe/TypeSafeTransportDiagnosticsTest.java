@@ -1,8 +1,8 @@
-package ai.loomspan.decisions.internal.typesafe;
+package ai.loomspan.extensions.decisions.internal.typesafe;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static ai.loomspan.decisions.internal.typesafe.TransportTestSupport.*;
+import static ai.loomspan.extensions.decisions.internal.typesafe.TransportTestSupport.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import okhttp3.mockwebserver.*;

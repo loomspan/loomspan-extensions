@@ -1,4 +1,4 @@
-package ai.loomspan.decisions.internal.typesafe;
+package ai.loomspan.extensions.decisions.internal.typesafe;
 
 /** Status classification is independent of best-effort error evidence. */
 final class TypeSafeHttpFailure extends IllegalStateException {

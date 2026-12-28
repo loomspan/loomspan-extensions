@@ -1,9 +1,9 @@
-package ai.loomspan.decisions.autoconfigure;
+package ai.loomspan.extensions.decisions.autoconfigure;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import ai.loomspan.api.extensions.v1.SkillExecutorInvocation;
-import ai.loomspan.decisions.internal.typesafe.TypeSafeTransport;
+import ai.loomspan.extensions.decisions.internal.typesafe.TypeSafeTransport;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -34,7 +34,7 @@ class DecisionsAutoConfigurationTest {
             for(Path path:paths.filter(p->p.toString().endsWith(".java")).toList()) {
                 String source=Files.readString(path);
                 assertThat(source).doesNotContain("ai.loomspan.internal", "ai.loomspan.autoconfigure", "ConditionalOnMissingBean", "SkillReloader");
-                for(String line:source.lines().filter(s->s.startsWith("import ai.loomspan.")&&!s.startsWith("import ai.loomspan.decisions.")).toList())
+                for(String line:source.lines().filter(s->s.startsWith("import ai.loomspan.")&&!s.startsWith("import ai.loomspan.extensions.decisions.")).toList())
                     assertThat(line).isIn("import ai.loomspan.api.SkillExecutor;", "import ai.loomspan.api.extensions.v1.SkillExecutorInvocation;","import ai.loomspan.api.extensions.v1.ExecutorDiagnostics;");
             }
         }

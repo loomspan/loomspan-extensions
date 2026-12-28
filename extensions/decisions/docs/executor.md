@@ -1,6 +1,6 @@
 # TypeSafe executor
 
-Install the unpublished local `ai.loomspan:loomspan-decisions:0.1.0-SNAPSHOT` artifact
+Install the unpublished local `ai.loomspan.extensions:loomspan-decisions:0.1.0-SNAPSHOT` artifact
 as described in the [pack README](../README.md). It targets the supported
 `ai.loomspan.api.extensions.v1.SkillExecutorInvocation` contract. Spring Boot
 auto-configuration registers reference-only `default:typesafe`; dependency

@@ -8,7 +8,7 @@ diagnostics run without Console. Internal Java
 helpers and auto-configuration beans are not an application customization API.
 Nothing has been published.
 
-Unpublished coordinates: `ai.loomspan:loomspan-decisions:0.1.0-SNAPSHOT`.
+Unpublished coordinates: `ai.loomspan.extensions:loomspan-decisions:0.1.0-SNAPSHOT`.
 The root POM only aggregates local builds; this artifact owns its version.
 
 ## Documentation

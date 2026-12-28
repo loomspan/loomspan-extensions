@@ -1,4 +1,4 @@
-package ai.loomspan.decisions.internal.typesafe;
+package ai.loomspan.extensions.decisions.internal.typesafe;
 
 import java.net.URI;
 import java.util.Map;

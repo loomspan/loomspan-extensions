@@ -1,7 +1,7 @@
-package ai.loomspan.decisions.autoconfigure;
+package ai.loomspan.extensions.decisions.autoconfigure;
 
-import ai.loomspan.decisions.internal.typesafe.TypeSafeTransport;
-import ai.loomspan.decisions.internal.typesafe.TypeSafeExecutor;
+import ai.loomspan.extensions.decisions.internal.typesafe.TypeSafeTransport;
+import ai.loomspan.extensions.decisions.internal.typesafe.TypeSafeExecutor;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
 

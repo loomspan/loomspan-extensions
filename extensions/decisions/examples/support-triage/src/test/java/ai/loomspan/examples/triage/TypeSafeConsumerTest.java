@@ -12,8 +12,21 @@ import static ai.loomspan.examples.triage.ConsumerHarness.*;
 class TypeSafeConsumerTest {
     @Test void ordinaryDependencyDiscoveryIsReferenceOnlyAndPackaged() throws Exception {
         // Assert the runtime dependency really is a JAR, not reactor target/classes.
-        var resource = getClass().getClassLoader().getResource("META-INF/maven/ai.loomspan/loomspan-decisions/pom.properties");
-        assertThat(resource).isNotNull(); assertThat(resource.getProtocol()).isEqualTo("jar");
+        var loader = getClass().getClassLoader();
+        var resources = Collections.list(loader.getResources(
+                "META-INF/maven/ai.loomspan.extensions/loomspan-decisions/pom.properties"));
+        assertThat(resources).hasSize(1);
+        var resource = resources.getFirst();
+        assertThat(resource.getProtocol()).isEqualTo("jar");
+        var metadata = new Properties();
+        try (var stream = resource.openStream()) {
+            metadata.load(stream);
+        }
+        assertThat(metadata.getProperty("groupId")).isEqualTo("ai.loomspan.extensions");
+        assertThat(metadata.getProperty("artifactId")).isEqualTo("loomspan-decisions");
+        assertThat(metadata.getProperty("version")).isEqualTo("0.1.0-SNAPSHOT");
+        assertThat(Collections.list(loader.getResources(
+                "META-INF/maven/ai.loomspan/loomspan-decisions/pom.properties"))).isEmpty();
         try (var h = new ConsumerHarness()) {
             assertThat(h.reloader.snapshot("default").skills()).isEmpty();
             assertThatThrownBy(() -> h.skills.invoke("default", "typesafe", Map.of())).isInstanceOf(SkillException.class);
@@ -199,7 +212,7 @@ class TypeSafeConsumerTest {
             for (var file : files.filter(p -> p.toString().endsWith(".java")).toList()) {
                 String source = Files.readString(file);
                 for (String line : source.lines().filter(s -> s.startsWith("import ")).toList())
-                    assertThat(line).doesNotContain("ai.loomspan.internal", "ai.loomspan.autoconfigure", "ai.loomspan.decisions.");
+                    assertThat(line).doesNotContain("ai.loomspan.internal", "ai.loomspan.autoconfigure", "ai.loomspan.extensions.decisions.");
             }
         }
     }

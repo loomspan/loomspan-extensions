@@ -1,7 +1,7 @@
 # Support triage
 
 A runnable application consuming the installed
-`ai.loomspan:loomspan-decisions:0.1.0-SNAPSHOT` JAR. The independent [POM](pom.xml)
+`ai.loomspan.extensions:loomspan-decisions:0.1.0-SNAPSHOT` JAR. The independent [POM](pom.xml)
 uses Java 21, Boot 4.2.0-RC2 and Framework
 `ai.loomspan:loomspan-spring-boot-starter:1.0.0-beta.11-SNAPSHOT` transitively.
 The [pack version table](../../README.md) lists exact library/tool versions.
