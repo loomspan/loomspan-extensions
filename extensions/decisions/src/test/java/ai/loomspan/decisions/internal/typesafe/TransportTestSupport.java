@@ -14,7 +14,7 @@ final class TransportTestSupport {
     static SkillExecutorInvocation invocation(MockWebServer server) {
         var invocation = mock(SkillExecutorInvocation.class);
         when(invocation.executorConfig()).thenReturn(Map.of("api_key", "fixture-key", "base_url", server.url("/").toString()));
-        when(invocation.consumerExecutorConfig()).thenReturn(Map.of());
+        when(invocation.consumerExecutorConfig()).thenReturn(Map.of("api_key", "fixture-key"));
         when(invocation.remainingTime()).thenReturn(Optional.empty());
         when(invocation.diagnostics()).thenReturn(mock(ExecutorDiagnostics.class));
         return invocation;

@@ -9,21 +9,22 @@ invocation thread; the watchdog does no I/O. There are no background I/O workers
 
 ## Captured settings
 
-The transport captures owner endpoint and selected consumer-or-owner key once per invocation before retries.
+The transport captures the owner endpoint and required consumer key once per invocation before retries.
 
 | Setting | When absent |
 | --- | --- |
-| `consumerExecutorConfig.api_key` | Use owner `executorConfig.api_key`; fail if both absent |
+| `consumerExecutorConfig.api_key` | Fail at this path before any request, even if the owner has a valid key |
 | `executorConfig.base_url` | Default to `https://api.typesafe.ai` |
 
-Only owner `base_url` selects a destination. Consumer `base_url` is rejected for
-all values, and unknown owner/consumer settings fail at their corresponding paths.
-Consumer key presence selects it even when malformed; fallback occurs only on
-omission. An unselected owner key need not be valid or present.
+Only owner `base_url` selects a destination. Unused consumer fields are ignored,
+including any `base_url` value and unknown fields. Unknown owner fields fail at
+their `executorConfig` paths. The unused owner key need not be valid or present.
+For a local leaf, one namespace entry supplies equivalent immutable owner and
+consumer maps from the same generation.
 Present null, blank or non-string selected values fail at the corresponding path. Valid
 nonblank ASCII HTTP-header credential values retain their spaces and characters.
 Controls and non-ASCII header characters fail validation. Applications supply
-resolved values directly in the executor map.
+resolved values in the appropriate captured namespace maps.
 
 Base URLs must be absolute HTTP(S) URLs with a host, valid optional port and optional
 path, without userinfo, query, fragment or surrounding whitespace. Trailing slash

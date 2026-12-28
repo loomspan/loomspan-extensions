@@ -1,56 +1,49 @@
 package ai.loomspan.decisions.internal.typesafe;
 
 import static org.assertj.core.api.Assertions.*;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TypeSafeSettingsTest {
-    @Test void consumerKeySelectionAndEndpointOwnership() {
-        var owner = new HashMap<String,Object>(); owner.put("base_url", "http://localhost/gateway");
-        var consumer = new HashMap<String,Object>(); consumer.put("api_key", " billing ");
-        var captured = TypeSafeSettings.capture(owner, consumer);
-        assertThat(captured.apiKey()).isEqualTo(" billing ");
-        assertThat(captured.endpoint().getPath()).isEqualTo("/gateway/v1/systemone");
-        owner.put("api_key", null);
-        assertThat(TypeSafeSettings.capture(owner, consumer).apiKey()).isEqualTo(" billing ");
-        owner.put("api_key", "owner");
-        for (Object invalid : java.util.Arrays.asList(null, "", " ", 3, "bad\r\nheader", "bad\u007f")) {
-            consumer.put("api_key", invalid);
+    @Test void consumerKeyIsRequired() {
+        var owner = Map.<String,Object>of("api_key", "owner");
+        for (var consumer : List.of(Map.<String,Object>of(), Map.<String,Object>of("api_keey", "billing")))
             assertThatThrownBy(() -> TypeSafeSettings.capture(owner, consumer)).hasMessageContaining("consumerExecutorConfig.api_key");
-        }
-        for (Object url : java.util.Arrays.asList(null, "", "http://localhost/gateway")) {
-            consumer.clear(); consumer.put("base_url", url);
-            assertThatThrownBy(() -> TypeSafeSettings.capture(owner, consumer)).hasMessageContaining("consumerExecutorConfig.base_url");
-        }
-        assertThatThrownBy(() -> TypeSafeSettings.capture(Map.of("api_key", "valid", "extra", true), Map.of()))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("executorConfig.extra");
-        assertThatThrownBy(() -> TypeSafeSettings.capture(owner, Map.of("unknown", true))).hasMessageContaining("consumerExecutorConfig.unknown");
-        consumer.clear();
-        assertThat(TypeSafeSettings.capture(owner, consumer).apiKey()).isEqualTo("owner");
-        consumer.put("api_key", "new"); owner.put("base_url", "http://localhost/new");
-        assertThat(captured.apiKey()).isEqualTo(" billing ");
-        assertThat(captured.endpoint().getPath()).isEqualTo("/gateway/v1/systemone");
     }
 
-    @Test void executorSettingsPreservePrefixAndVerbatimCredentials() {
-        var settings = TypeSafeSettings.capture(Map.of("api_key", " key ${LITERAL} ", "base_url", "http://localhost:82/api%20x///"), Map.of());
+    @Test void unusedConsumerFieldsAreIgnored() {
+        var consumer = new HashMap<String,Object>();
+        consumer.put("api_key", " billing ${LITERAL} ");
+        consumer.put("unknown", true);
+        for (Object url : Arrays.asList(null, "", 42, List.of(), "not a URL", "http://localhost/other")) {
+            consumer.put("base_url", url);
+            var captured = TypeSafeSettings.capture(Map.of("base_url", "http://localhost/owner"), consumer);
+            assertThat(captured.apiKey()).isEqualTo(" billing ${LITERAL} ");
+            assertThat(captured.endpoint().getPath()).isEqualTo("/owner/v1/systemone");
+        }
+        for (Object unusedKey : Arrays.asList(null, 42, "", "bad\r\nheader")) {
+            var owner = new HashMap<String,Object>(); owner.put("api_key", unusedKey);
+            assertThat(TypeSafeSettings.capture(owner, consumer).apiKey()).isEqualTo(" billing ${LITERAL} ");
+        }
+    }
+
+    @Test void executorSettingsPreservePrefixAndConsumerCredentials() {
+        var consumer = Map.<String,Object>of("api_key", " key ${LITERAL} ");
+        var settings = TypeSafeSettings.capture(Map.of("base_url", "http://localhost:82/api%20x///"), consumer);
         assertThat(settings.apiKey()).isEqualTo(" key ${LITERAL} ");
         assertThat(settings.endpoint().toString()).isEqualTo("http://localhost:82/api%20x/v1/systemone");
-        assertThat(TypeSafeSettings.capture(Map.of("api_key", "x"), Map.of()).endpoint().toString())
-                .isEqualTo("https://api.typesafe.ai/v1/systemone");
-        assertThatThrownBy(() -> TypeSafeSettings.capture(Map.of(), Map.of())).hasMessageContaining("executorConfig.api_key");
+        assertThat(TypeSafeSettings.capture(Map.of(), consumer).endpoint().toString()).isEqualTo("https://api.typesafe.ai/v1/systemone");
+        assertThatThrownBy(() -> TypeSafeSettings.capture(Map.of("extra", true), consumer)).hasMessageContaining("executorConfig.extra");
     }
 
-    @ParameterizedTest @NullAndEmptySource @ValueSource(strings = {" ", "\t", "bad\r\nheader", "bad\u0000header"})
+    @ParameterizedTest @NullAndEmptySource @ValueSource(strings = {" ", "\t", "bad\r\nheader", "bad\u0000header", "bad\u007f", "bad\u0080"})
     void invalidPresentKeyFails(String value) {
-        var settings = new HashMap<String,Object>();
-        settings.put("api_key", value);
-        assertThatThrownBy(() -> TypeSafeSettings.capture(settings, Map.of()))
-                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("executorConfig.api_key");
+        var consumer = new HashMap<String,Object>(); consumer.put("api_key", value);
+        assertThatThrownBy(() -> TypeSafeSettings.capture(Map.of("api_key", "owner"), consumer))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("consumerExecutorConfig.api_key");
     }
 
     @ParameterizedTest @NullAndEmptySource
@@ -58,31 +51,25 @@ class TypeSafeSettingsTest {
             "http://localhost/#x", "http://localhost:65536", "http://localhost:-2", "http://localhost:", " http://localhost",
             "http://localhost/ ", "http://invalid_host"})
     void invalidPresentUrlFails(String value) {
-        var settings = new HashMap<String,Object>();
-        settings.put("api_key", "valid");
-        settings.put("base_url", value);
-        assertThatThrownBy(() -> TypeSafeSettings.capture(settings, Map.of()))
+        var settings = new HashMap<String,Object>(); settings.put("base_url", value);
+        assertThatThrownBy(() -> TypeSafeSettings.capture(settings, Map.of("api_key", "valid")))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("executorConfig.base_url");
     }
 
-    @Test void nonStringsFailAtExecutorPath() {
-        for (String name : new String[]{"api_key", "base_url"}) {
-            var values = new HashMap<String,Object>();
-            values.put("api_key", "valid");
-            values.put(name, 42);
-            assertThatThrownBy(() -> TypeSafeSettings.capture(values, Map.of())).hasMessageContaining("executorConfig." + name);
-        }
+    @Test void nonStringsFailAtSelectedPath() {
+        assertThatThrownBy(() -> TypeSafeSettings.capture(Map.of("api_key", "owner"), Map.of("api_key", 42)))
+                .hasMessageContaining("consumerExecutorConfig.api_key");
+        assertThatThrownBy(() -> TypeSafeSettings.capture(Map.of("base_url", 42), Map.of("api_key", "valid")))
+                .hasMessageContaining("executorConfig.base_url");
     }
 
     @Test void capturedValueDoesNotTrackLaterMapChanges() {
-        var values = new HashMap<String,Object>();
-        values.put("api_key", "old");
-        values.put("base_url", "http://localhost/old");
-        var old = TypeSafeSettings.capture(values, Map.of());
-        values.put("api_key", "new");
-        values.put("base_url", "http://localhost/new");
+        var owner = new HashMap<String,Object>(); owner.put("base_url", "http://localhost/old");
+        var consumer = new HashMap<String,Object>(); consumer.put("api_key", "old");
+        var old = TypeSafeSettings.capture(owner, consumer);
+        consumer.put("api_key", "new"); owner.put("base_url", "http://localhost/new");
         assertThat(old.apiKey()).isEqualTo("old");
         assertThat(old.endpoint().getPath()).isEqualTo("/old/v1/systemone");
-        assertThat(TypeSafeSettings.capture(values, Map.of()).apiKey()).isEqualTo("new");
+        assertThat(TypeSafeSettings.capture(owner, consumer).apiKey()).isEqualTo("new");
     }
 }

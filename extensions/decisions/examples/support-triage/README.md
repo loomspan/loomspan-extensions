@@ -3,17 +3,16 @@
 A runnable application consuming the installed
 `ai.loomspan:loomspan-decisions:0.1.0-SNAPSHOT` JAR. The independent [POM](pom.xml)
 uses Java 21, Boot 4.2.0-RC2 and Framework
-`ai.loomspan:loomspan-spring-boot-starter:1.0.0-beta.10-SNAPSHOT` transitively.
+`ai.loomspan:loomspan-spring-boot-starter:1.0.0-beta.11-SNAPSHOT` transitively.
 The [pack version table](../../README.md) lists exact library/tool versions.
 These are unpublished local snapshots, not released artifacts.
 
-Keep Framework beside Extensions. Build the starter in a separate Framework
-checkout at the qualified snapshot `83824c22a4e3ced276299ff2421ba8f8594c6b2d`.
+Keep matching Framework and Extensions source checkouts beside each other.
 Follow the [pack prerequisites](../../README.md#local-build) to install pinned
-JSLT, then install the starter from the pinned checkout's root.
+JSLT, then test and install the starter from the Framework root.
 
 ```powershell
-./mvnw.cmd -DskipTests install
+./mvnw.cmd -B install
 ```
 
 Then from Extensions root:
@@ -137,8 +136,8 @@ the CLI's observability-disabled warning is expected.
 Build standalone Console from a sibling Loomspan Cloud checkout at the exact
 source revision you intend to test. Use the Framework object selected by Cloud's
 input lock for the Console build. Its tested Framework version must match the
-installed starter's `1.0.0-beta.10-SNAPSHOT` compatibility marker; the example's
-starter source commit is given above.
+installed starter's `1.0.0-beta.11-SNAPSHOT` compatibility marker. Select Cloud's
+Framework input from the same matching source checkout.
 Follow the [Cloud build prerequisites and input
 verification](https://github.com/loomspan/loomspan-cloud/blob/main/platform/README.md#materialize-framework-inputs)
 for the pinned Go, Node.js and npm versions. From Extensions root on Windows:
@@ -157,7 +156,7 @@ try {
     go run ./internal/buildtool build --expected-version $cloudVersion
     if ($LASTEXITCODE -ne 0) { throw "Cloud Console build failed" }
     $console = (Resolve-Path build/loomspan-console.exe).Path
-    $actualVersion = & $console --version --expected-framework-compatibility-version 1.0.0-beta.10-SNAPSHOT
+    $actualVersion = & $console --version --expected-framework-compatibility-version 1.0.0-beta.11-SNAPSHOT
     if ($LASTEXITCODE -ne 0 -or $actualVersion -cne $cloudVersion) { throw "Console build identity mismatch" }
 } finally {
     Pop-Location
@@ -190,7 +189,9 @@ If import fails, check the exact Framework compatibility version and that the tr
 never edit its marker. If capture is unavailable, inspect the recorded notice/state;
 discarded evidence is not recoverable and absence does not establish a cause.
 
-- `input.*` errors identify invalid native request fields. `executorConfig.*` errors
+- `consumerExecutorConfig.api_key` errors identify a missing or invalid
+  leaf-namespace key before any HTTP request. `input.*` errors identify invalid
+  native request fields. `executorConfig.*` errors
   identify invalid namespace settings. `skillConfig.*` errors identify leaf keys
   that must be removed. These checks run before sending.
 - HTTP/IO failures record caught failure/retry evidence, with at most three identical
@@ -227,8 +228,10 @@ uses the installed pack and local HTTP server with a Public default owner gatewa
 two billing leaves, another consumer and a support parent. Owner endpoint,
 consumer API key and leaf retry limit remain separate. A billing-only publication
 rotates fresh requests while a retained `SkillInvocationHandoff` sends the original
-key. Omitting consumer settings uses the owner key when present; absent keys and
-consumer URLs fail before HTTP. This verifies local composition and transport;
+key. A missing, misspelled or invalid consumer key fails before HTTP even when
+the owner has a valid key. Extra consumer fields, including a different endpoint,
+are ignored; a decoy consumer endpoint receives no requests. A local leaf uses one
+entry for both equivalent namespace views. This verifies local composition and transport;
 it does not measure hosted accuracy or account access. See
 [executor configuration](../../docs/executor.md#shared-owner-and-namespace-consumer-configuration)
 for complete startup and publication examples.

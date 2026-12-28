@@ -16,7 +16,7 @@
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
     <spring-boot.version>4.2.0-RC2</spring-boot.version>
-    <loomspan.version>1.0.0-beta.10-SNAPSHOT</loomspan.version>
+    <loomspan.version>1.0.0-beta.11-SNAPSHOT</loomspan.version>
   </properties>
 
   <dependencyManagement>

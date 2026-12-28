@@ -14,12 +14,12 @@ class PublicationConsumerTest {
             finally { org.springframework.security.core.context.SecurityContextHolder.clearContext(); } };
     }
     @Test void foreignLeavesAndParentUseConsumerKeysWithRetainedPublicationCapture() throws Exception {
-        try (var h = new ConsumerHarness()) {
-            h.publish("default", NamespaceVisibility.PUBLIC, List.of(), Map.of("base_url", h.provider.url("/gateway").toString()));
+        try (var h = new ConsumerHarness(); var decoy = new MockWebServer()) {
+            h.publish("default", NamespaceVisibility.PUBLIC, List.of(), Map.of("api_key", "owner-key", "base_url", h.provider.url("/gateway").toString()));
             var one = new SkillDocument("one", nativeLeaf("one").yaml().replace("executor: typesafe", "executor: default:typesafe") + "config: {max_attempts: 2}\ninput_schema: {type: object, properties: {model: {type: string}, state: {type: string}, questions: {type: object, additionalProperties: true}}, required: [model, state, questions], additionalProperties: false}\n");
             var two = new SkillDocument("two", nativeLeaf("two").yaml().replace("executor: typesafe", "executor: default:typesafe"));
             var leaves = List.of(one, two);
-            h.publish("billing", NamespaceVisibility.PUBLIC, leaves, Map.of("api_key", "billing-v1"));
+            h.publish("billing", NamespaceVisibility.PUBLIC, leaves, Map.of("api_key", "billing-v1", "base_url", decoy.url("/unused").toString(), "extra", true));
             h.publish("other", NamespaceVisibility.PRIVATE, List.of(one), Map.of("api_key", "other-key"));
             String ownerId = h.reloader.snapshot("default").generationId();
             var request = nativeRequest("business", "noul");
@@ -51,7 +51,10 @@ class PublicationConsumerTest {
             var task = new LinkedHashMap<String,Object>(CompositionConsumerTest.task("one", List.of())); task.put("capabilityName", "billing:one");
             h.planner.enqueue(text(Map.of("capabilityName", "support:root", "createdAt", "2026-11-20T00:00:00Z", "status", "VALID", "tasks", List.of(task))));
             h.response("{}"); h.skills.invoke("support", "root", request);
-            assertThat(h.take().getHeader("Authorization")).isEqualTo("Bearer billing-v1");
+            var parentSent = h.take();
+            assertThat(parentSent.getHeader("Authorization")).isEqualTo("Bearer billing-v1");
+            assertThat(parentSent.getPath()).isEqualTo("/gateway/v1/systemone");
+            assertThat(decoy.getRequestCount()).isZero();
             var retained = h.context.getBean(SkillInvocationHandoff.class).handoff("billing", "one", request);
             h.publish("billing", NamespaceVisibility.PUBLIC, leaves, Map.of("api_key", "billing-v2"));
             assertThat(h.reloader.snapshot("default").generationId()).isEqualTo(ownerId);
@@ -74,17 +77,23 @@ class PublicationConsumerTest {
                 h.reloader.publish(omitted);
             }
             int before = h.provider.getRequestCount();
-            assertThatThrownBy(() -> h.skills.invoke("billing", "one", request)).hasStackTraceContaining("executorConfig.api_key");
+            assertThatThrownBy(() -> h.skills.invoke("billing", "one", request)).hasStackTraceContaining("consumerExecutorConfig.api_key");
             assertThat(h.provider.getRequestCount()).isEqualTo(before);
             h.publish("default", NamespaceVisibility.PUBLIC, List.of(nativeLeaf("local")), h.settings());
-            h.response("{}"); h.skills.invoke("billing", "one", request);
-            assertThat(h.take().getHeader("Authorization")).isEqualTo("Bearer namespace-test-key");
+            for (var invalid : List.of(Map.<String,Object>of(), Map.<String,Object>of("api_keey", "billing"),
+                    Map.<String,Object>of("api_key", " "), Map.<String,Object>of("api_key", "bad\r\nheader"), Map.<String,Object>of("api_key", 42))) {
+                h.publish("billing", NamespaceVisibility.PUBLIC, leaves, invalid);
+                assertThatThrownBy(() -> h.skills.invoke("billing", "one", request)).hasStackTraceContaining("consumerExecutorConfig.api_key");
+                assertThat(h.provider.getRequestCount()).isEqualTo(before);
+            }
             h.response("{}"); h.skills.invoke("default", "local", request);
             assertThat(h.take().getHeader("Authorization")).isEqualTo("Bearer namespace-test-key");
-            h.publish("billing", NamespaceVisibility.PUBLIC, leaves, Map.of("api_key", "billing", "base_url", h.provider.url("/wrong").toString()));
-            before = h.provider.getRequestCount();
-            assertThatThrownBy(() -> h.skills.invoke("billing", "one", request)).hasStackTraceContaining("consumerExecutorConfig.base_url");
-            assertThat(h.provider.getRequestCount()).isEqualTo(before);
+            h.publish("billing", NamespaceVisibility.PUBLIC, leaves, Map.of("api_key", "billing", "base_url", decoy.url("/unused").toString(), "unknown", true));
+            h.response("{}"); h.skills.invoke("billing", "one", request);
+            var selected = h.take();
+            assertThat(selected.getHeader("Authorization")).isEqualTo("Bearer billing");
+            assertThat(selected.getPath()).isEqualTo("/prefix/v1/systemone");
+            assertThat(decoy.getRequestCount()).isZero();
         }
     }
 

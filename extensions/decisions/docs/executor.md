@@ -3,7 +3,7 @@
 Install the unpublished local `ai.loomspan:loomspan-decisions:0.1.0-SNAPSHOT` artifact
 as described in the [pack README](../README.md). It targets the supported
 `ai.loomspan.api.extensions.v1.SkillExecutorInvocation` contract. Spring Boot
-auto-configuration registers reference-only `default-typesafe`; dependency
+auto-configuration registers reference-only `default:typesafe`; dependency
 installation creates no callable skills. Java classes under the pack's internal
 and autoconfigure packages are construction machinery, not supported extension APIs.
 
@@ -23,8 +23,11 @@ loomspan:
         base_url: http://127.0.0.1:8089/proxy
 ```
 
+For this local leaf, one entry supplies both captured namespace views: the key is
+read through the consumer view and the endpoint through the owner view.
+
 ```yaml
-name: repeatContact
+name: repeat-contact
 description: Judge whether this is a repeat contact
 executor: typesafe
 input_schema:
@@ -51,13 +54,13 @@ config:
 ```
 
 Invalid values and unknown leaf keys fail at invocation before the first send. The captured owner map accepts `api_key` and `base_url`.
-The consumer map accepts only `api_key`; unknown keys and any `base_url` (even null,
-blank or equal to the owner's URL) fail with `consumerExecutorConfig.<key>` before
-sending. Select a present consumer key; only omission falls back to owner `api_key`.
-A present null, blank, non-string or non-header-safe consumer key fails without
-fallback. The unselected owner key need not be present or valid. Owner allowed-field
-validation still applies. The selected key and owner URL are captured once per
-invocation and remain stable across retries. Malformed selected settings fail
+The key is required exclusively from `consumerExecutorConfig().api_key`. Missing,
+misspelled, null, blank, non-string or non-header-safe consumer keys fail at
+`consumerExecutorConfig.api_key` before sending, even with a valid owner key.
+Unused consumer fields are ignored, including unknown fields and any `base_url`
+value. Only the owner selects the endpoint. The unused owner key need not be
+present or valid; owner allowed-field validation still applies. The consumer key
+and owner URL are captured once per invocation and remain stable across retries. Malformed selected settings fail
 before sending. An absent `base_url` defaults to
 `https://api.typesafe.ai`. Valid credentials are used verbatim. A configured path
 prefix stays in place when `/v1/systemone` is appended. See [transport](transport.md)
@@ -162,13 +165,15 @@ loomspan:
         api_key: example-billing-v1
 ```
 
-A billing leaf declares `executor: default-typesafe` and optionally
+A billing leaf declares `executor: default:typesafe` and optionally
 `config: {max_attempts: 2}`. `executorConfig()` supplies the owner's selected
 `typesafe` map; `consumerExecutorConfig()` supplies billing's selected map;
 `skillConfig()` supplies leaf settings. A support parent reaching billing uses
-billing's key. No business input is merged with configuration. Same-namespace
-calls and absent consumer entries use an empty consumer map and owner-key fallback.
-The mandatory owner selected map may omit `api_key` when a consumer supplies it.
+billing's key. No business input is merged with configuration. For a local leaf,
+one entry containing `api_key` and `base_url` supplies equivalent immutable maps
+and equal generation IDs through both views. The mandatory owner selected map
+may omit `api_key` for foreign leaves; every leaf must supply its consumer key.
+Unused consumer fields, including a different or malformed `base_url`, are ignored.
 
 Publish complete billing documents and only billing settings to rotate its key.
 Keep billing Public for foreign parents; omitting visibility makes each new
@@ -188,9 +193,10 @@ try (var update = reloader.prepare("billing", billingDocuments, config, Namespac
 ```
 
 Publication replaces the complete target generation. Omitting billing's consumer
-entry clears it for fresh admissions; retained public handoffs keep both original
+entry clears it for fresh admissions, which then fail for a missing consumer key
+before HTTP; retained public handoffs keep both original
 maps. Another consumer and the owner generation ID remain unchanged. Framework
 rejects foreign publication sections even if empty. Generic selector/visibility
-rules are owned by Framework; provider key precedence and endpoint restrictions
+rules are owned by Framework; required consumer credentials and owner endpoint selection
 are Decisions policy. `TypeSafeSettingsTest`, `TypeSafeTransportTest` and
 `PublicationConsumerTest` cover local selection, HTTP, retries and retained capture.

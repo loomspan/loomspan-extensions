@@ -1,7 +1,7 @@
 # Loomspan Decisions
 
 TypeSafe Choice, Noul and Score through Loomspan's v1 executor invocation contract.
-Installation registers the reference-only `default-typesafe` executor. Applications
+Installation registers the reference-only `default:typesafe` executor. Applications
 declare callable YAML skills and own their questions, criteria and policy. Shared
 HTTP connections, bounded retries/deadlines, complete native JSON results and
 diagnostics run without Console. Internal Java
@@ -28,7 +28,7 @@ The root POM only aggregates local builds; this artifact owns its version.
 | Component | Version |
 | --- | --- |
 | Java | 21.0.2, JetBrains runtime |
-| Framework | `ai.loomspan:loomspan-spring-boot-starter:1.0.0-beta.10-SNAPSHOT` |
+| Framework | `ai.loomspan:loomspan-spring-boot-starter:1.0.0-beta.11-SNAPSHOT` |
 | Extension contract | `ai.loomspan.api.extensions.v1.SkillExecutorInvocation` and `ExecutorDiagnostics` |
 | Spring Boot | 4.2.0-RC2 |
 | Apache HttpClient | 5.6.5 |
@@ -38,9 +38,11 @@ The root POM only aggregates local builds; this artifact owns its version.
 
 Supply the complete native request as skill input, or use Framework's JSLT
 transform to build it from the leaf's business input. The leaf uses resolved
-owner endpoint settings from `executorConfig()` and optional namespace key from
+owner endpoint settings from `executorConfig()` and required namespace key from
 `consumerExecutorConfig()`. The consumer is the executing YAML leaf's namespace,
-including when reached through a foreign parent. See [executor settings](docs/executor.md).
+including when reached through a foreign parent. Locally, one namespace entry
+supplies equivalent immutable owner and consumer views. Unused consumer fields
+are ignored; only the owner selects the endpoint. See [executor settings](docs/executor.md).
 
 ## Local build
 
@@ -49,8 +51,7 @@ as described in the [Framework JSLT build guide](../../../loomspan-framework/doc
 Then test and install Framework from its root.
 
 ```powershell
-./mvnw.cmd test
-./mvnw.cmd -DskipTests install
+./mvnw.cmd -B install
 ```
 
 Then from this repository root:

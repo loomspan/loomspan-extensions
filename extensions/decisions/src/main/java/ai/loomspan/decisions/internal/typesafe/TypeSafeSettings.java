@@ -8,11 +8,8 @@ record TypeSafeSettings(URI endpoint, String apiKey) {
     static TypeSafeSettings capture(Map<String, Object> executor, Map<String, Object> consumer) {
         for (String name : executor.keySet())
             if (!java.util.Set.of("api_key", "base_url").contains(name)) throw invalid("executorConfig." + name, "unsupported field/capability");
-        for (String name : consumer.keySet())
-            if (!"api_key".equals(name)) throw invalid("consumerExecutorConfig." + name, "unsupported field/capability");
-        boolean consumerKey = consumer.containsKey("api_key");
-        String keyPath = consumerKey ? "consumerExecutorConfig.api_key" : "executorConfig.api_key";
-        String key = setting(consumerKey ? consumer : executor, "api_key", null, keyPath);
+        String keyPath = "consumerExecutorConfig.api_key";
+        String key = setting(consumer, "api_key", null, keyPath);
         String base = setting(executor, "base_url", "https://api.typesafe.ai", "executorConfig.base_url");
         for (int i = 0; i < key.length(); i++) {
             char c = key.charAt(i);

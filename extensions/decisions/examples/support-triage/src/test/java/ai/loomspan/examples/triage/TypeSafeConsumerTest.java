@@ -165,7 +165,7 @@ class TypeSafeConsumerTest {
 
     private static void assertRejectedSettings(ConsumerHarness h, Map<String,Object> request, Map<String,Object> settings, String key) {
         h.publish(List.of(nativeLeaf("decision")), settings);
-        assertThatThrownBy(() -> h.invoke(request)).isInstanceOf(SkillException.class).hasStackTraceContaining("executorConfig." + key);
+        assertThatThrownBy(() -> h.invoke(request)).isInstanceOf(SkillException.class).hasStackTraceContaining((key.equals("api_key") ? "consumerExecutorConfig." : "executorConfig.") + key);
     }
     @Test void retriesBodiesSettingsRedirectAndCanonicalEvidence() throws Exception {
         try (var h = new ConsumerHarness(); var second = new MockWebServer()) {

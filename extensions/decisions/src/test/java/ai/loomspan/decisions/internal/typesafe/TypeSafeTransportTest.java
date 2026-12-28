@@ -15,16 +15,23 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class TypeSafeTransportTest {
-    @Test void rejectsConsumerDestinationOrMalformedCredentialBeforeSending() throws Exception {
-        try (var server = new MockWebServer(); var transport = new TypeSafeTransport(FAST)) {
+    @Test void invalidConsumerKeyNeverSendsAndConsumerEndpointIsUnused() throws Exception {
+        try (var server = new MockWebServer(); var decoy = new MockWebServer(); var transport = new TypeSafeTransport(FAST)) {
             var invocation = invocation(server);
-            for (Map<String,Object> consumer : java.util.List.of(Map.<String,Object>of("base_url", server.url("/").toString()),
-                    Map.<String,Object>of("api_key", "bad\r\nheader"), Map.<String,Object>of("unknown", true))) {
+            for (Map<String,Object> consumer : java.util.List.of(Map.<String,Object>of(), Map.<String,Object>of("api_keey", "key"),
+                    Map.<String,Object>of("api_key", " "), Map.<String,Object>of("api_key", 42), Map.<String,Object>of("api_key", "bad\r\nheader"))) {
                 when(invocation.consumerExecutorConfig()).thenReturn(consumer);
                 assertThatThrownBy(() -> transport.send("{}".getBytes(StandardCharsets.UTF_8), invocation))
-                        .hasMessageContaining("consumerExecutorConfig");
+                        .hasMessageContaining("consumerExecutorConfig.api_key");
+                assertThat(server.getRequestCount()).isZero();
             }
-            assertThat(server.getRequestCount()).isZero();
+            server.enqueue(new MockResponse().setBody("{}"));
+            when(invocation.consumerExecutorConfig()).thenReturn(Map.of("api_key", "consumer", "base_url", decoy.url("/unused").toString(), "unknown", true));
+            transport.send("{}".getBytes(StandardCharsets.UTF_8), invocation);
+            var sent = server.takeRequest(1, TimeUnit.SECONDS);
+            assertThat(sent.getPath()).isEqualTo("/v1/systemone");
+            assertThat(sent.getHeader("Authorization")).isEqualTo("Bearer consumer");
+            assertThat(decoy.getRequestCount()).isZero();
         }
     }
 
@@ -34,6 +41,7 @@ class TypeSafeTransportTest {
             server.enqueue(new MockResponse().setBody(new String(fixture("complete-response.json"), StandardCharsets.UTF_8)));
             var invocation = invocation(server);
             when(invocation.executorConfig()).thenReturn(Map.of("api_key", " leading internal key", "base_url", server.url("/api/prefix/").toString()));
+            when(invocation.consumerExecutorConfig()).thenReturn(Map.of("api_key", " leading internal key"));
             byte[] body = fixture(fixtureName);
             var result = (Map<String,Object>) transport.send(body, invocation);
             var request = server.takeRequest(1, TimeUnit.SECONDS);
