@@ -35,9 +35,10 @@ final class PostgresqlStatement {
         return connection.prepareStatement(sql.jdbc());
     }
 
-    void bind(PreparedStatement statement) throws SQLException {
+    void bind(PreparedStatement statement, PostgresqlConnections.Checkpoint checkpoint) throws Exception {
         int index = 0;
         for (String name : sql.names()) {
+            checkpoint.check();
             index++;
             switch (input.get(name)) {
                 case null -> statement.setNull(index, Types.NULL);

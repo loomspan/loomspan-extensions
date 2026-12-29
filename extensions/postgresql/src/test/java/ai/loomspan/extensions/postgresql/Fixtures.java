@@ -9,8 +9,35 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 final class Fixtures {
+    static final class Request {
+        final SkillExecutorInvocation invocation;
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final CountDownLatch polls = new CountDownLatch(4);
+        volatile Duration remaining;
+        final Map<String, Object> selected = entry();
+
+        Request(String name) {
+            this(name, "crm", "clerk");
+        }
+
+        Request(String name, String connection, String user) {
+            selected.put("username", user);
+            invocation = invocation(Map.of("connection", connection, "sql", "SELECT :connection, :connection"),
+                    Map.of("connections", Map.of(connection, selected, "sibling", entry())), consumer(entry()));
+            when(invocation.skillName()).thenReturn(name);
+            when(invocation.consumerConfigGenerationId()).thenReturn(user);
+            when(invocation.isCancelled()).thenAnswer(call -> cancelled.get());
+            when(invocation.remainingTime()).thenAnswer(call -> {
+                polls.countDown();
+                return Optional.ofNullable(remaining);
+            });
+        }
+    }
     static final PostgresqlPolicy DEFAULTS = policy("verify-full");
 
     static PostgresqlPolicy policy(String... modes) {

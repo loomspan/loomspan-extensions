@@ -1,9 +1,10 @@
 # Loomspan PostgreSQL
 
 The unpublished pack binds engine policy at startup and translates captured
-application settings into pgJDBC connection settings. It can prepare and bind
-one authored statement on a supplied connection. It registers no executor
-yet. The examples below are configuration fragments. Installing the JAR alone
+application settings into pgJDBC connection settings. Its internal manager
+opens a connection and prepares and binds one authored statement per call.
+It registers no executor yet. The examples below are configuration fragments.
+Installing the JAR alone
 does not open a database, run SQL, enforce query limits or provide a DataSource.
 Java classes and Spring beans are internal construction details.
 
@@ -51,6 +52,28 @@ Bytes must fit a signed 64-bit integer, other counts a signed 32-bit integer.
 Use positive Boot durations representable in nanoseconds. Zero is invalid.
 The mode set must contain at least one of `verify-full` and `disable`, with
 no other values. Applications and skills cannot override engine policy.
+
+### Operation limits and cleanup
+
+Each operation needs both an engine slot and a slot for the executing YAML
+leaf's full namespace. For example, `billing:lookup` and `billing:report`
+share one allowance across connection names and publications. Waiting for
+that allowance leaves engine capacity available to other namespaces.
+
+The acquisition timeout covers waiting and opening a fresh connection,
+including TLS and authentication costs on every call. There is no pool or
+session reuse. Once connected, one query timeout covers preparation,
+binding, execution, retrieval and processing. Earlier Framework deadlines
+and live cancellation apply throughout.
+
+On cutoff the caller can leave while the driver is still busy. The manager
+attempts cancellation of the statement and abort of the connection when
+available. It closes a late connection without starting SQL. Both slots
+remain occupied until physical work and cleanup finish, which may take
+indefinitely if the driver stalls. Shutdown stops admission and requests
+cancellation of active work. Server cancellation is best effort. A write
+may already have committed under autocommit even if the call fails.
+The manager never retries SQL.
 
 ## Application settings and skill selection
 
@@ -187,6 +210,8 @@ and shutdown (`PostgresqlStartupTest`), settings isolation (`ConnectionSettingsT
 JDBC fixture cleanup (`ControlledJdbcTest`), driver parsing (`DriverSettingsTest`)
 and chain acceptance (`ConnectionTrustTest`). `PostgresqlSqlTest` checks
 translation against pgJDBC's parser. `PostgresqlStatementTest` observes the
-example's JDBC text, setter calls and rejection paths. Tests require no database or
+example's JDBC text, setter calls and rejection paths. `PostgresqlConnectionsTest`
+checks admission, deadlines, cancellation and cleanup with controlled JDBC
+calls and a simulated clock. Tests require no database or
 external credentials. They do not establish live TLS, database behavior or
 end-to-end Framework publication and invocation.

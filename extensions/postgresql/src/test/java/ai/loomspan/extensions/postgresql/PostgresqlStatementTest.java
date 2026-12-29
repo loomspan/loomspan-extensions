@@ -44,10 +44,10 @@ class PostgresqlStatementTest {
         when(connection.prepareStatement(anyString())).thenReturn(statement);
     }
 
-    private static void prepareAndBind(Connection connection, SkillExecutorInvocation request) throws SQLException {
+    private static void prepareAndBind(Connection connection, SkillExecutorInvocation request) throws Exception {
         var sql = new PostgresqlStatement(connection, request);
         try (var prepared = sql.prepare()) {
-            sql.bind(prepared);
+            sql.bind(prepared, () -> {});
         }
     }
 
@@ -97,7 +97,7 @@ class PostgresqlStatementTest {
         try (var connection = jdbc.open(() -> ConnectionSettings.resolve(invocation, DEFAULTS))) {
             configure(connection, "on");
             prepareAndBind(connection, invocation);
-            assertThat(jdbc.settings.getProperty("stringtype")).isEqualTo("unspecified");
+            assertThat(jdbc.calls.getFirst().settings.getProperty("stringtype")).isEqualTo("unspecified");
             verify(connection).prepareStatement("SELECT ? ?? ?, ?::uuid, CAST(? AS uuid)");
             var order = inOrder(statement);
             var doc = ArgumentCaptor.forClass(PGobject.class);
@@ -111,7 +111,7 @@ class PostgresqlStatementTest {
             verifyNoMoreInteractions(statement);
             assertThat(jdbc.outstanding()).isOne();
         }
-        assertThat(jdbc.closes).isOne();
+        assertThat(jdbc.closes.get()).isOne();
     }
 
     @Test

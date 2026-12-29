@@ -46,12 +46,16 @@ class PostgresqlStartupTest {
     @Test
     void unusedEngine(@TempDir Path directory) throws Exception {
         Path events = directory.resolve("startup.jfr");
+        var retained = new java.util.concurrent.atomic.AtomicReference<PostgresqlConnections>();
         try (var recording = new Recording()) {
             recording.enable("jdk.ClassLoad");
             recording.enable("jdk.ThreadStart").withStackTrace();
+            recording.enable("jdk.VirtualThreadStart").withStackTrace();
             recording.start();
             runner.run(context -> {
                 assertThat(context).hasSingleBean(PostgresqlPolicy.class).doesNotHaveBean(DataSource.class);
+                assertThat(context).hasSingleBean(PostgresqlConnections.class);
+                retained.set(context.getBean(PostgresqlConnections.class));
                 assertThat(context.containsBean("typeSafeExecutor")).isEqualTo(Boolean.getBoolean("bothPacks"));
                 assertThat(context.getBean(PostgresqlPolicy.class)).isEqualTo(
                         new PostgresqlPolicy(20, 5, Duration.ofSeconds(5), Duration.ofSeconds(30),
@@ -60,6 +64,8 @@ class PostgresqlStartupTest {
             recording.stop();
             recording.dump(events);
         }
+        assertThatThrownBy(() -> retained.get().run(new Fixtures.Request("app:leaf").invocation,
+                (db, statement, checkpoint) -> null)).hasMessageContaining("closed");
         try (var file = new RecordingFile(events)) {
             while (file.hasMoreEvents()) {
                 var event = file.readEvent();
