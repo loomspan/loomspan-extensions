@@ -23,9 +23,9 @@ Never silently override agreed intent or ask the developer to repeat it.
 Name the owner in the title or outcome. Identify affected packs and required
 coordination. External prerequisites do not authorize edits in other repositories.
 
-Read the [planning source](../../README.md#planning-source) before deriving
-tickets. For roadmap-derived work, read the relevant source and follow its
-handoff requirements. Link the owning decisions and capture the ticket's
+Use the [extension index](../../README.md#choose-an-extension) to find the
+affected pack's documentation. For roadmap-derived work, read the relevant
+source and follow its handoff requirements. Link the owning decisions and capture the ticket's
 scope, dependencies, sequence and acceptance obligations without copying
 the canonical contracts. If a required source is unavailable, identify the
 missing decisions and pause only tickets that depend on them.

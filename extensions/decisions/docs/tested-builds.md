@@ -4,7 +4,7 @@ The Decisions pack and Framework use independently built local Maven snapshots.
 Use the versions in the [pack version table](../README.md#tested-local-combination)
 and keep their matching source checkouts beside each other. The Framework
 starter requires pinned `ai.loomspan.thirdparty:jslt:0.1.15-jackson3-cf30e6d`.
-Follow the [Framework JSLT build guide](../../../../loomspan-framework/docs/building-jslt.md)
+Follow the [Framework JSLT build guide](https://github.com/loomspan/loomspan-framework/blob/main/docs/building-jslt.md)
 before installing the starter. JSLT runs in Framework when a leaf declares
 `input_transform`.
 

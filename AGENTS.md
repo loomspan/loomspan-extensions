@@ -1,9 +1,9 @@
 # Loomspan Extensions repository guidance
 
-Read the root README's [planning source](README.md#planning-source) before deriving
-tickets or implementing the extraction. Follow the authoritative roadmap and its
-ticket handoff requirements; update decisions at their owning location instead of
-restating them here. Read the Framework checkout's `AGENTS.md` for its public API
+Start with the [extension index](README.md#choose-an-extension) and the affected
+pack's README. Check current behavior against its implementation, tests and
+examples. When work comes from a roadmap, follow its handoff requirements.
+Read the Framework checkout's `AGENTS.md` for its public API
 and content-fidelity policies when integrating with it.
 
 Keep implementation, tests, examples, and release documentation owned by the relevant

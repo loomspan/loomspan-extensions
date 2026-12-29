@@ -11,7 +11,7 @@ table definition, configuration file, sample calls and expected output.
 
 ## Install and verify
 
-Install the [pinned JSLT dependency](../../../loomspan-framework/docs/building-jslt.md)
+Install the [pinned JSLT dependency](https://github.com/loomspan/loomspan-framework/blob/main/docs/building-jslt.md)
 and run `./mvnw.cmd -B install` in the sibling Framework checkout. Then run
 these commands from the Extensions root with Java 21 and Maven 3.9+.
 

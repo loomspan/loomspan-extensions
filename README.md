@@ -1,54 +1,47 @@
 # Loomspan Extensions
 
-Independently versioned executor packs for Loomspan Framework.
+Loomspan Extensions provides independently installable executor packs for
+[Loomspan Framework](https://github.com/loomspan/loomspan-framework). Each pack
+adds an executor that your application can reference from a YAML skill. Your
+application defines the skill name, inputs and access rules.
 
-The Decisions module provides a reference-only TypeSafe executor, shared transport
-and a runnable packaged-artifact support-triage example. It has not been published.
-Start with [Loomspan Decisions](extensions/decisions/README.md).
+## Choose an extension
 
-[Loomspan PostgreSQL](extensions/postgresql/README.md) registers a reference-only
-executor for prepared statements on named connections. The independent
-[customers application](extensions/postgresql/examples/customers/README.md)
-shows how to declare and invoke two YAML skills. The pack is unpublished.
+| Extension guide | YAML executor | What it does | Runnable example |
+| --- | --- | --- | --- |
+| [Decisions](extensions/decisions/README.md) | `typesafe` | Evaluate TypeSafe Choice, Noul and Score questions and return the provider's JSON response. | [Support triage](extensions/decisions/examples/support-triage/README.md) |
+| [PostgreSQL](extensions/postgresql/README.md) | `postgresql` | Run one prepared SQL statement on a named connection and return rows or an affected-row count. | [Customers](extensions/postgresql/examples/customers/README.md) |
 
-## Local development
+Both packs are unpublished Maven snapshots. Follow the extension guide for
+its dependency coordinates, configuration, limits and tested versions.
+Install only the packs your engine needs. Spring Boot discovers their executors
+automatically. A skill becomes callable when your application declares it.
 
-The starting build uses Java 21 and Maven 3.9 or later, matching the Framework's
-current Java baseline. Validate all module descriptors from this directory:
+For example, the [customer lookup skill](extensions/postgresql/examples/customers/src/main/resources/skills/find-customers.yaml)
+declares `executor: postgresql`, selects the `crm` connection and binds its inputs
+to named SQL parameters. The application calls `find-customers`.
+
+## Build and verify locally
+
+Use Java 21 and Maven 3.9 or later. Follow the
+[Framework JSLT build guide](https://github.com/loomspan/loomspan-framework/blob/main/docs/building-jslt.md)
+and install the Framework starter from the Framework checkout with
+`./mvnw -B install` (`./mvnw.cmd -B install` on Windows). Use the same local
+Maven repository for Framework, the packs and the examples.
+
+From this repository's root, build and install both packs, then verify the
+independent applications against the installed JARs.
 
 ```shell
-mvn validate
-mvn -f extensions/decisions/pom.xml verify
-mvn -f extensions/postgresql/pom.xml verify
+mvn -B clean install
+mvn -B -f extensions/decisions/examples/support-triage/pom.xml clean verify
+mvn -B -f extensions/postgresql/examples/customers/pom.xml clean verify
 ```
 
-The root POM aggregates local builds. Each extension owns its own POM and version
-and can be built directly. The pack README records its tested local Framework,
-Boot and client dependencies and explains local dependency installation.
+The [root POM](pom.xml) aggregates the two packs. Each pack owns its version
+and dependencies. The examples build separately so they exercise the same
+packaged artifacts an application uses.
 
-## Planning source
-
-For PostgreSQL, use the [data extension design](ai/thoughts/future/data-extension.md)
-for product decisions and the [implementation roadmap](ai/thoughts/phases/postgresql-implementation-roadmap.md)
-for ticket order and acceptance evidence.
-
-For the Decisions extraction, the authoritative roadmap and its companion
-documents are archived in the sibling `loomspan-framework` repository. Read
-the roadmap from the last revision before its removal with
-`git -C ../loomspan-framework show ef6526fe:ai/thoughts/phases/executor-packs-and-typesafe-extraction-roadmap.md`.
-Keep the extraction contracts in Framework.
-
-## Layout
-
-| Location | Purpose |
-| --- | --- |
-| `pom.xml` | Local reactor build |
-| `extensions/decisions/pom.xml` | Independently versioned pack |
-| `extensions/decisions/src/main/` | Pack implementation and resources |
-| `extensions/decisions/src/test/` | Pack tests and deterministic provider fixtures |
-| `extensions/decisions/examples/support-triage/` | Runnable consumer and installed-JAR verification |
-| `extensions/postgresql/` | PostgreSQL pack, configuration guide and controlled JDBC checks |
-| `extensions/postgresql/examples/customers/` | Runnable application and installed-JAR verification |
-
-The pack README is the initial documentation index. Additional documentation and
-tooling directories can be added as implemented behavior needs them.
+Local tests use HTTP fixtures and a test JDBC driver. They require no provider
+credentials or database server. The [Customers guide](extensions/postgresql/examples/customers/README.md#run-against-postgresql)
+also explains how to run the application against a real PostgreSQL database.

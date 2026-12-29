@@ -1,27 +1,38 @@
 # Loomspan Decisions
 
-TypeSafe Choice, Noul and Score through Loomspan's v1 executor invocation contract.
-Installation registers the reference-only `default:typesafe` executor. Applications
-declare callable YAML skills and own their questions, criteria and policy. Shared
-HTTP connections, bounded retries/deadlines, complete native JSON results and
-diagnostics run without Console. Internal Java
-helpers and auto-configuration beans are not an application customization API.
-Nothing has been published.
+Use Decisions to evaluate TypeSafe Choice, Noul and Score questions from YAML
+skills. Spring Boot registers the reference-only `default:typesafe` executor.
+Your application defines the questions, criteria and policy. The executor
+returns the complete native JSON response.
 
-Unpublished coordinates: `ai.loomspan.extensions:loomspan-decisions:0.1.0-SNAPSHOT`.
-The root POM only aggregates local builds; this artifact owns its version.
+Start with the [support-triage example](examples/support-triage/README.md)
+to run a skill locally without a provider account or Console.
 
-## Documentation
+The unpublished Maven artifact is `ai.loomspan.extensions:loomspan-decisions:0.1.0-SNAPSHOT`.
+
+## Configure and invoke
+
+Declare `executor: typesafe` in a YAML skill. Supply the native request as
+skill input or build it from business inputs with a JSLT input transform.
+See the [triage skill](examples/support-triage/src/main/resources/triage.yaml)
+for a complete declaration.
+
+For a local skill in the default namespace, configure `api_key` and the
+optional `base_url` under `loomspan.executor-config.default.typesafe`.
+For a shared executor, the executor owner controls the endpoint and the
+namespace of the executing YAML skill supplies the key, even when another
+namespace calls that skill. The key is required at invocation.
+
+Set `config.max_attempts` on the skill to allow one to three sends, including
+the first request. The default is three. The transport shares HTTP connections
+and observes invocation deadlines.
+
+## Reference
 
 - [Native input and executor configuration](docs/executor.md).
-- [Runnable support-triage recipe](examples/support-triage/README.md).
-- [Transport settings and behavior](docs/transport.md): credentials, endpoint
-  prefixes, fixed limits, retries, lifecycle, diagnostics and result semantics.
-- [Provider contract and sources](docs/provider-contract.md): dated TypeSafe/model/
-  route evidence and synthetic fixtures.
-- [Tested builds and verification](docs/tested-builds.md): installed build
-  prerequisites, consumer checks and optional Console commands.
-- [Changelog](CHANGELOG.md).
+- [Transport settings, retries, diagnostics and results](docs/transport.md).
+- [Provider contract, sources and test fixtures](docs/provider-contract.md).
+- [Build prerequisites, consumer tests and optional Console checks](docs/tested-builds.md).
 
 ## Tested local combination
 
@@ -36,18 +47,10 @@ The root POM only aggregates local builds; this artifact owns its version.
 | Tests | JUnit Jupiter 6.1.3, MockWebServer 4.12.0 |
 | Maven | 3.9.6; Framework wrapper 3.9.11 |
 
-Supply the complete native request as skill input, or use Framework's JSLT
-transform to build it from the leaf's business input. The leaf uses resolved
-owner endpoint settings from `executorConfig()` and required namespace key from
-`consumerExecutorConfig()`. The consumer is the executing YAML leaf's namespace,
-including when reached through a foreign parent. Locally, one namespace entry
-supplies equivalent immutable owner and consumer views. Unused consumer fields
-are ignored; only the owner selects the endpoint. See [executor settings](docs/executor.md).
-
 ## Local build
 
 Keep `loomspan-framework` beside this repository. Install the pinned JSLT artifact
-as described in the [Framework JSLT build guide](../../../loomspan-framework/docs/building-jslt.md).
+as described in the [Framework JSLT build guide](https://github.com/loomspan/loomspan-framework/blob/main/docs/building-jslt.md).
 Then test and install Framework from its root.
 
 ```powershell
@@ -73,12 +76,11 @@ native model connections.
 
 ## Maintenance and support
 
-The Decisions repository maintainers own this artifact, its provider integration,
+The Decisions pack maintainers own this artifact, its provider integration,
 recipe and documentation. Framework owns generic execution, and
 [Loomspan Cloud](https://github.com/loomspan/loomspan-cloud) owns Console.
 Report reproducible integration issues with the tested build identities and local
 fixture. Fixes arrive through a pack dependency update. These unpublished development
 snapshots have no promised release cadence, support SLA or provider service guarantee.
-Public Maven publication and product releases are separate maintainer decisions.
-TypeSafe is the v1 scope; Gemini/OpenAI, images/Box, live quality/latency/cost evaluation,
-catalog infrastructure and the sidecar suite remain future work.
+The supported integration is TypeSafe. Local fixtures verify request and response
+handling. They cannot establish live provider quality, latency or cost.
