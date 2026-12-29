@@ -6,6 +6,10 @@ The Decisions module provides a reference-only TypeSafe executor, shared transpo
 and a runnable packaged-artifact support-triage example. It has not been published.
 Start with [Loomspan Decisions](extensions/decisions/README.md).
 
+[Loomspan PostgreSQL](extensions/postgresql/README.md) provides startup
+policy binding, named connection settings and TLS validation. It has no
+callable executor yet.
+
 ## Local development
 
 The starting build uses Java 21 and Maven 3.9 or later, matching the Framework's
@@ -14,6 +18,7 @@ current Java baseline. Validate all module descriptors from this directory:
 ```shell
 mvn validate
 mvn -f extensions/decisions/pom.xml verify
+mvn -f extensions/postgresql/pom.xml verify
 ```
 
 The root POM aggregates local builds. Each extension owns its own POM and version
@@ -41,6 +46,7 @@ Keep the extraction contracts in Framework.
 | `extensions/decisions/src/main/` | Pack implementation and resources |
 | `extensions/decisions/src/test/` | Pack tests and deterministic provider fixtures |
 | `extensions/decisions/examples/support-triage/` | Runnable consumer and installed-JAR verification |
+| `extensions/postgresql/` | PostgreSQL pack, configuration guide and controlled JDBC checks |
 
 The pack README is the initial documentation index. Additional documentation and
 tooling directories can be added as implemented behavior needs them.

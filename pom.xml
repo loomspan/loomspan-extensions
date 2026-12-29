@@ -13,5 +13,6 @@
   <!-- Aggregation only: extensions do not inherit a shared release version. -->
   <modules>
     <module>extensions/decisions</module>
+    <module>extensions/postgresql</module>
   </modules>
 </project>
