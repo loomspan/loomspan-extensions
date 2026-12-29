@@ -17,10 +17,25 @@ when the input resembles SQL.
   using JDBC. Framework owns validation and input transforms. Preserve scalar
   precision and structured values without guessing types from string contents.
 
+## Accepted Architectural Complexity
+
+- **Accepted** — PG3 translates named parameters and escapes authored
+  question marks internally for pgJDBC. Preserve native PostgreSQL spelling
+  under the [named parameter rules](../future/data-extension.md#named-parameter-syntax).
+  Names keep each input beside its use and prevent positional binding errors
+  when SQL is reordered. Native operators keep JDBC escaping out of skill SQL.
+- **Architectural boundaries** — Only named parameters bind input. No
+  positional mode, author-facing JDBC escapes, operator list or expression
+  parsing to guess intent. Library selection must preserve these rules.
+- **Accepted limitation** — An attempted positional `?` reaches PostgreSQL
+  as SQL syntax. A valid expression executes with its native meaning.
+  Invalid syntax produces a database error without a dedicated local check.
+
 ## Acceptance criteria
 
 - [ ] Controlled JDBC observations show the prepared SQL, ordered parameters,
-  types and values for direct and transformed inputs. Repeated names bind at
+  types and values for supplied direct and post-transform input shapes.
+  PR 2.5 runs the actual transforms. Repeated names bind at
   every position. Names match exact top-level keys, including case. Extra
   properties have no effect. Missing properties fail before execution and
   explicit nulls bind SQL NULL. Property paths cannot select nested values.
@@ -30,9 +45,15 @@ when the input resembles SQL.
   stays data and cannot change identifiers, operators or statement count.
 - [ ] Literals, quoted identifiers, dollar-quoted bodies with and without tags,
   line and block comments preserve embedded punctuation. Both cast forms and
-  JSONB `?`, `?|` and `?&` retain their meaning when prepared for pgJDBC.
+  native `?`, `?|`, `?&` and `@?` retain their meaning when prepared for pgJDBC.
   Record the library evaluation and any driver assumptions for live checks.
-- [ ] Reject positional `$1` and JDBC `?` placeholders, multiple statements
+- [ ] Inspect prepared text and bind order for `attributes ? :key` and
+  `:doc?:key`. Each authored question mark outside quoted regions and
+  comments becomes a JDBC escape. Only named inputs create bind positions.
+  An authored `??` retains both characters as SQL. For `WHERE id = ?`, observe
+  `WHERE id = ??` at JDBC with zero binds. PR 2.5 tests error propagation.
+  The live suite verifies PostgreSQL's syntax error.
+- [ ] Reject positional tokens such as `$1`, multiple statements
   and top-level transaction control before sending SQL, including after
   leading comments. Cover transaction start and end, savepoints and
   prepared transaction commands. Name the rejected transaction command
@@ -71,13 +92,12 @@ of the same candidate before V1 release. Keep changes in this repository.
   as the verification plan. Choose implementation details within those bounds.
   Revisit a decision only if new evidence exposes a material conflict. Record
   the evidence and affected guarantee, then continue independent work.
-- Stay on the PR 2 branch. A checkpoint may temporarily break a dependent
-  build or test. Carry the exact failure into the owning follow-up without
-  disabling checks. PR 2.5 must close every local deferral before sign-off.
+- Stay on the PR 2 branch. Local commits need no sync. Under the
+  [checkpoint rules](../phases/postgresql-implementation-roadmap.md#local-checkpoints),
+  temporary breakage of dependent builds or tests is allowed. Keep checks
+  enabled. Record affected checks, exact failures, causes, follow-up owners
+  and required reruns. PR 2.5 must close every local deferral before sign-off.
 - Prefer clean pre-release breaking changes within scope. Update affected
   callers, tests, fixtures and examples directly. Omit shims, aliases and
   migration paths. Document current behavior without design history or
   ticket sequencing.
-- Local commits need no sync. Follow the [checkpoint rules](../phases/postgresql-implementation-roadmap.md#local-checkpoints).
-  Record deferred checks, causes, follow-up owners and required reruns.
-  Keep failures visible and close all deferrals before release.

@@ -138,7 +138,15 @@ need a Framework build with name-based executor configuration and optional
 owner and consumer entries (Framework PR 41), same-namespace consumer
 configuration (PR 34.1), and the session resource API and transform support
 (PR 40 series). Verify the actual artifacts in the target
-environment before integration.
+environment during implementation research.
+
+Framework owns tests of its generic executor contracts. Inspect the resolved
+dependency, supported APIs and existing test evidence, then compile against
+that dependency. Pack tests exercise PostgreSQL behavior with controlled
+inputs. Use the installed production executor for Framework integration.
+Do not add a test-only executor or a separate compatibility probe. A
+behavioral mismatch may first surface in the installed consumer. Resolve
+it before qualification. Both V1 verification levels remain mandatory.
 
 Cloud owns outbound network protections across extensions. The authoritative
 policy is `ai/security/network-isolation.md` in the `loomspan-cloud` repository.
@@ -336,8 +344,21 @@ dollar-quoted text (including tagged delimiters), line comments and block
 comments. Preserve PostgreSQL casts in both `:customerId::uuid` and
 `CAST(:customerId AS uuid)`. Each expression binds only `customerId`.
 
-Reject positional placeholders such as `$1` and JDBC `?` while preserving
-PostgreSQL operators such as JSONB `?`, `?|` and `?&`.
+Write PostgreSQL operators directly, including `?`, `?|`, `?&` and `@?`.
+For example, `WHERE attributes ? :key` binds only `key`. Authors use native
+SQL spelling throughout. There is no JDBC escape syntax in skill SQL.
+
+Only named parameters generate JDBC placeholders. Outside the quoted regions
+and comments above, escape every authored `?` as `??` for pgJDBC. Keep those
+escapes separate from generated placeholders, including when tokens touch.
+The example prepares as `WHERE attributes ?? ?`. Do not classify operators,
+infer positional intent or treat an authored `??` as pre-escaped input.
+
+Reject PostgreSQL positional parameter tokens such as `$1` before submission
+because they could refer to driver-generated bindings. An authored `?` never
+binds input. PostgreSQL determines whether the expression is valid. For
+example, `WHERE id = ?` reaches PostgreSQL and fails as invalid SQL through
+the usual database failure path.
 
 Evaluate existing libraries against these requirements before implementing
 a custom SQL scanner.
@@ -361,6 +382,22 @@ Data modification statements without a result set return an object containing
 
 Authors use Framework's `output_transform` to shape the business result and
 `output_schema` to validate it.
+
+#### Result serialization
+
+The extension owns JSON serialization settings for both `rows` and
+`affectedRows`. Serialize once into bounded UTF-8 output as JDBC values are
+processed. Finish the entire JSON document and check the final bytes before
+returning its exact text as a Java `String`. Framework preserves that text
+without quoting it. Application mapper settings cannot change the executor's
+representation or its measured size.
+
+Charge the actual bytes emitted by the serializer and the bytes streamed
+into newly created resources against [one combined budget](#operator-controlled-resource-limits).
+This keeps escaping, numeric formatting and structural bytes consistent with
+the returned text. Avoid a complete intermediate result tree, a separate
+size estimator or a second serialization pass. The completed JSON still
+occupies memory and only a complete successful result reaches Framework.
 
 #### JSON and JSONB results
 
@@ -538,6 +575,9 @@ output_transform:
 
 Each PostgreSQL skill invocation executes a single SQL statement against a single
 named connection. PostgreSQL manages statement-level transaction semantics.
+Keep JDBC autocommit enabled. Retrieval does not introduce a transaction
+around the statement. A write with `RETURNING` may have committed even if
+retrieval or result processing fails. Never retry or compensate automatically.
 
 Reject explicit top-level transaction-control statements before sending SQL
 to PostgreSQL. This includes commands that start or end a transaction, manage
@@ -637,10 +677,31 @@ applies `output_transform`. Include column labels, JSON syntax and resource
 references. Add the bytes streamed into each binary resource the invocation
 creates. Framework's session resource limits apply independently.
 
-Enforce the limits incrementally while retrieving rows and streaming binary
-data. A result exactly at the limit is valid. If either the row count or the
-combined byte count exceeds its limit, stop retrieval and fail the skill
-explicitly without returning a truncated result.
+Enforce both limits incrementally as the extension consumes JDBC rows and
+streams binary data. Equality passes each check. On overflow, stop consuming
+the result, close owned resources and fail explicitly without returning
+partial data. Never collect the entire result just to measure it.
+
+#### JDBC retrieval limits
+
+Apply finite JDBC row and driver buffer limits before execution. Allow the
+extension to detect one excess row so a driver cutoff cannot turn overflow
+into a successful truncated result. Derive the pgJDBC buffer allowance
+internally from the operator's combined result limit. V1 exposes no additional
+retrieval settings.
+
+Driver bytes and final result bytes can differ substantially. For example,
+binary data may travel as hex and structured JSON may lose whitespace.
+The driver can reject a result that would fit the final budget. Report a
+driver limit failure distinctly from row, combined byte and session limits
+when the cause is available. Authors can request fewer rows or smaller values.
+
+pgJDBC may buffer rows or decode a complete value before exposing a JDBC
+stream. The limits do not guarantee a JVM heap ceiling or end-to-end
+streaming. Use ordinary JDBC retrieval without requiring cursors, rewriting
+SQL for limits or introducing a custom streaming protocol. Cursor fetching
+would require transaction management and still could not bound a single
+decoded value.
 
 ### Connection lifecycle
 
@@ -694,12 +755,29 @@ applications. Hold both slots until physical work and cleanup finish.
 A caller timeout alone cannot release capacity. Account for driver
 cancellation traffic separately when verifying server connection counts.
 
-Use one acquisition budget for waiting and connecting. An earlier Framework
-deadline or cancellation ends the caller's wait. Close a late connection
-without executing SQL. Respect the query timeout, remaining Framework time
-and cancellation during execution and retrieval. Fail explicitly through
-Framework diagnostics when resources are unavailable. Never retry SQL
-automatically.
-
 Defer advanced scheduling, resource reservations, and prioritization until
 application requirements justify them.
+
+### Database operation lifecycle
+
+One pack-local lifecycle coordinates each database operation from admission
+through physical cleanup. It owns both capacity slots once granted, the two
+operator budgets and physical JDBC cancellation. Framework remains the
+authority for invocation cancellation and deadlines. Observe the live
+`isCancelled()` and `remainingTime()` throughout the operation, including
+binding and streaming. Changing phases never extends a Framework deadline.
+
+- The acquisition budget covers waiting and connecting together. Expiry or
+  cancellation ends the caller's wait. Release a late grant and close a late
+  connection without starting SQL.
+- The separate query budget covers execution, retrieval and result processing.
+  Fetching another row or opening a stream never restarts it. An earlier
+  Framework deadline or cancellation takes precedence in either phase.
+
+Stop new work and coordinate cancellation of blocked JDBC calls on timeout
+or cancellation. Each component closes the resources it owns on every exit.
+Only the operation releases capacity, exactly once after physical work and
+cleanup finish, even if the caller has already returned. Separate stage
+monitors could release capacity while a connection or stream is still active.
+Report failures through the existing exception and diagnostic path. Never
+replay SQL.

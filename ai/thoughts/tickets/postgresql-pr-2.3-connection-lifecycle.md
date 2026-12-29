@@ -1,4 +1,4 @@
-# PR 2.3 — PostgreSQL: Bound per-invocation connections across applications
+# PR 2.3 — PostgreSQL: Coordinate each database operation from admission through cleanup
 
 ## Outcome
 
@@ -25,27 +25,52 @@ previously admitted work able to finish with its original settings.
   Keep capacity charged through physical cleanup, including a connection
   that arrives after the caller times out.
   Use only supported Framework lifecycle APIs.
+- Coordinate the separate query budget across execution, retrieval and result
+  processing. Act on live Framework cancellation and earlier deadlines,
+  including while JDBC is blocked. Coordinate physical cancellation and
+  completion under the [database operation lifecycle](../future/data-extension.md#database-operation-lifecycle).
+
+## Accepted Architectural Complexity
+
+- **Accepted** — PR 2.3 owns one lifecycle per database operation, both
+  operator budgets, JDBC cancellation and release of both capacity slots.
+  PR 2.4 closes its result sets and streams within that lifecycle. PR 2.5
+  integrates and verifies it through the installed executor.
+- **Architectural boundaries** — Framework owns invocation deadlines and
+  cancellation. No mirrored Framework lifecycle, independent phase monitors
+  or shared cross-pack lifecycle library. Prefer local resource ownership.
+  Threading, timers and driver cancellation mechanisms remain implementation
+  choices within these boundaries.
 
 ## Acceptance criteria
 
-- [ ] The connection manager remains inactive through startup, validation,
-  publication, restoration and unused shutdown. Verify zero connection
-  attempts and no database workers.
+- [ ] The connection manager remains inactive through startup and unused
+  shutdown. Verify zero connection attempts and no database workers.
 - [ ] Repeated and simultaneous calls use distinct connections even with
   identical settings. Observe that the driver receives only the selected
-  application's named settings. After rotation or removal, retained work
-  connecting for the first time uses its captured credentials and CA.
-  Fresh work reflects the latest successful publication. Include identical
-  and failed publications, separate owner changes and a shared namespace.
+  application's named settings. Supply retained and fresh snapshots in
+  overlapping calls. Delayed first use preserves the original credentials
+  and CA. PR 2.5 verifies capture across actual publications.
 - [ ] Saturate one application with slow operations spanning skills and
-  connection names. Republish it and verify new work still waits. A second
-  namespace with the same owner prefix can use spare engine slots. Saturate
+  connection names. Change supplied settings for the same namespace and
+  verify new work still waits. A second namespace with the same owner
+  prefix can use spare engine slots. Saturate
   the engine across applications and verify no further connection opens
   until release. Count operations and connections through cleanup.
 - [ ] Exercise a burst of short calls during slow queries. Verify time spent
   waiting reduces the remaining connection budget. Cancel or expire calls
   while waiting and connecting, including an earlier Framework deadline.
   Late grants and connections never start SQL.
+- [ ] Use controlled statements and result sets to block execution and
+  retrieval separately. Time spent executing reduces the query budget left
+  for retrieval. Test operator expiry, earlier Framework deadlines and live
+  cancellation independently. Observe physical cancellation attempts.
+- [ ] Race cancellation with completion and delay physical cleanup. While
+  cleanup is blocked, neither slot is reusable. After cleanup, verify both
+  limits recover exactly once and subsequent contenders still obey them.
+- [ ] Simulate connection failure, including certificate rejection when
+  plaintext is permitted by policy but the connection uses `verify-full`.
+  Observe one connection attempt, no downgrade and no SQL execution.
 - [ ] Verify cleanup on success, connection failure, partial initialization,
   execution failure, cancellation and shutdown. Neither limit leaks capacity
   or releases it before physical cleanup, even after caller timeout. Prove
@@ -80,13 +105,12 @@ of the same candidate before V1 release. Keep changes in this repository.
   as the verification plan. Choose implementation details within those bounds.
   Revisit a decision only if new evidence exposes a material conflict. Record
   the evidence and affected guarantee, then continue independent work.
-- Stay on the PR 2 branch. A checkpoint may temporarily break a dependent
-  build or test. Carry the exact failure into the owning follow-up without
-  disabling checks. PR 2.5 must close every local deferral before sign-off.
+- Stay on the PR 2 branch. Local commits need no sync. Under the
+  [checkpoint rules](../phases/postgresql-implementation-roadmap.md#local-checkpoints),
+  temporary breakage of dependent builds or tests is allowed. Keep checks
+  enabled. Record affected checks, exact failures, causes, follow-up owners
+  and required reruns. PR 2.5 must close every local deferral before sign-off.
 - Prefer clean pre-release breaking changes within scope. Update affected
   callers, tests, fixtures and examples directly. Omit shims, aliases and
   migration paths. Document current behavior without design history or
   ticket sequencing.
-- Local commits need no sync. Follow the [checkpoint rules](../phases/postgresql-implementation-roadmap.md#local-checkpoints).
-  Record deferred checks, causes, follow-up owners and required reruns.
-  Keep failures visible and close all deferrals before release.
