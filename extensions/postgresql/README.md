@@ -1,7 +1,8 @@
 # Loomspan PostgreSQL
 
 The unpublished pack binds engine policy at startup and translates captured
-application settings into pgJDBC connection settings. It registers no executor
+application settings into pgJDBC connection settings. It can prepare and bind
+one authored statement on a supplied connection. It registers no executor
 yet. The examples below are configuration fragments. Installing the JAR alone
 does not open a database, run SQL, enforce query limits or provide a DataSource.
 Java classes and Spring beans are internal construction details.
@@ -141,11 +142,51 @@ connection to set `ssl_mode: disable` explicitly. An omitted mode fails if
 the operator excludes `verify-full`. A supplied certificate must be valid
 even for plaintext, where it adds no trust.
 
-### Verification scope
+## SQL and final input
+
+Put one PostgreSQL statement in the leaf's `config.sql`. This fragment shows
+the preparation contract.
+
+```yaml
+executor: postgresql
+config:
+  connection: crm
+  sql: SELECT :doc?:key, :customerId::uuid, CAST(:customerId AS uuid)
+```
+
+Given this final executor input, the four positions receive one JSONB object,
+the key string and the same UUID string twice.
+
+```json
+{"doc":{"name":"Ada"},"key":"name","customerId":"2adfca0c-424e-47e6-b406-310846ffbafb","sql":"COMMIT"}
+```
+
+Framework validates business input and applies any `input_transform` before
+handoff. Match final top-level keys exactly, including case. Start a name
+with a letter or underscore and continue with letters, digits or underscores.
+Use the transform to extract nested values. Missing names fail before
+preparation, explicit null binds SQL NULL and unreferenced keys are ignored,
+including the extra `sql` above. Values cannot supply identifiers or SQL syntax.
+
+Strings use `setString` with `stringtype=unspecified`. Use casts where
+PostgreSQL needs type context. Booleans and numbers use typed setters.
+Each object or array, including an empty array, binds as one JSONB value.
+Write native operators such as `?`, `?|`, `?&` and `@?` directly.
+Only named parameters bind. A bare `?` in `WHERE id = ?` is left for
+PostgreSQL to diagnose. Positional `$1` parameters are rejected.
+
+An optional trailing semicolon and comments are allowed. Quoted text and
+comments preserve embedded punctuation. Explicit top-level transaction
+commands are rejected because each invocation requires a separate JDBC
+connection. PostgreSQL governs permissions and expression validity.
+
+## Verification scope
 
 [Local tests](src/test/java/ai/loomspan/extensions/postgresql) cover startup
 and shutdown (`PostgresqlStartupTest`), settings isolation (`ConnectionSettingsTest`),
 JDBC fixture cleanup (`ControlledJdbcTest`), driver parsing (`DriverSettingsTest`)
-and chain acceptance (`ConnectionTrustTest`). They require no database or
+and chain acceptance (`ConnectionTrustTest`). `PostgresqlSqlTest` checks
+translation against pgJDBC's parser. `PostgresqlStatementTest` observes the
+example's JDBC text, setter calls and rejection paths. Tests require no database or
 external credentials. They do not establish live TLS, database behavior or
 end-to-end Framework publication and invocation.
