@@ -1,13 +1,13 @@
 # Loomspan PostgreSQL
 
-The unpublished pack binds engine policy at startup and translates captured
-application settings into pgJDBC connection settings. Its internal manager
-opens a connection and prepares and binds one authored statement per call.
-The internal result processor executes it and returns complete JSON text.
-It registers no executor yet. The examples below are configuration fragments.
-Installing the JAR alone
-does not open a database, run SQL, enforce query limits or provide a DataSource.
-Java classes and Spring beans are internal construction details.
+Boot registers the reference-only `default:postgresql` executor. Applications
+declare callable YAML skills. Each invocation prepares and executes one
+statement on a fresh connection and returns complete JSON text. Installation,
+validation and publication open no database connections. The pack supplies
+no DataSource. Java classes and Spring beans are internal construction details.
+
+Start with the [customers application](examples/customers/README.md) for the
+table definition, configuration file, sample calls and expected output.
 
 ## Install and verify
 
@@ -17,9 +17,10 @@ these commands from the Extensions root with Java 21 and Maven 3.9+.
 
 ```shell
 mvn -B -f extensions/postgresql/pom.xml clean install
+mvn -B -f extensions/postgresql/examples/customers/pom.xml clean verify
 ```
 
-Add `ai.loomspan.extensions:loomspan-postgresql:0.1.0-SNAPSHOT` to the engine.
+Add the unpublished `ai.loomspan.extensions:loomspan-postgresql:0.1.0-SNAPSHOT` to the engine.
 The tested combination uses JetBrains Java 21.0.2, Maven 3.9.6,
 `ai.loomspan:loomspan-spring-boot-starter:1.0.0-beta.11-SNAPSHOT`,
 Spring Boot 4.2.0-RC2 and pgJDBC 42.7.14. To check coexistence separately,
@@ -277,6 +278,31 @@ stored JSON whitespace can trigger driver rejection before the final
 result limit. The driver may buffer rows and decode a complete value before
 exposing its stream. These limits do not guarantee a heap ceiling.
 
+## Diagnosing failures
+
+Framework checks authorization and input, applies any input transform,
+then calls PostgreSQL. Invalid connection settings fail before opening.
+SQL and binding checks may need a connection but fail before execution.
+Output transforms and schema validation operate on the completed result.
+The pack supplies compact JSON text independently of application mapper
+formatting. The canonical trace can expose the original `executorOutput`
+before projection. Restrict trace access to authorized readers.
+
+The executor propagates failures and attempts to record an ERROR diagnostic
+with the underlying details and available SQLSTATE. At cancellation or
+deadline cutoff the recorder may already be closed. A diagnostic alone
+does not determine the invocation outcome.
+
+- For `max-rows`, `max-result-bytes` or an identified pgJDBC
+  `maxResultBuffer` rejection, reduce rows or selected values in SQL.
+  The driver's communication state `08S01` alone cannot identify overflow.
+- For `max-session-size`, check all resources published in this session.
+  A smaller output projection cannot reduce either charge.
+- For an ambiguous write, inspect database state before considering another
+  attempt. A timeout, driver rejection, failed transform or later workflow
+  failure cannot undo a committed write. The executor never retries or
+  issues compensating SQL.
+
 ## Verification scope
 
 [Local tests](src/test/java/ai/loomspan/extensions/postgresql) cover startup
@@ -288,6 +314,8 @@ example's JDBC text, setter calls, binary inputs and rejection paths.
 `PostgresqlResultsTest` checks typed output, resource bytes and exact limits.
 `PostgresqlConnectionsTest`
 checks admission, deadlines, cancellation and cleanup with controlled JDBC
-calls and a simulated clock. Tests require no database or
-external credentials. They do not establish live TLS, database behavior or
-end-to-end Framework publication and invocation.
+calls and a simulated clock. The [installed consumer tests](examples/customers/src/test)
+exercise actual Framework discovery, publication, invocation, session resources
+and diagnostics with controlled JDBC. Local verification requires no database
+or external credentials. Live TLS, server effects, driver buffering and
+cancellation still require qualification against PostgreSQL.

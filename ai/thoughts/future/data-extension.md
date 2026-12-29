@@ -495,7 +495,7 @@ attributes object intact. For a database result of `{"rows":[{"id":103}]}`,
 the output transform publishes `{"customerId":103}`.
 
 ```yaml
-name: createCustomer
+name: create-customer
 description: Create a new customer
 executor: postgresql
 
@@ -543,7 +543,7 @@ The caller's properties already match the SQL parameters. The output transform
 returns the matching customers as an array, including `[]` when none match.
 
 ```yaml
-name: findCustomers
+name: find-customers
 description: Find active customers in a particular state.
 executor: postgresql
 

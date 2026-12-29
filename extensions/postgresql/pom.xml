@@ -8,10 +8,11 @@
   <version>0.1.0-SNAPSHOT</version>
   <packaging>jar</packaging>
   <name>Loomspan PostgreSQL</name>
-  <description>Named PostgreSQL connections and transport policy for Loomspan.</description>
+  <description>PostgreSQL executor for Loomspan.</description>
 
   <!-- Initial unpublished coordinates. This module owns its release version. -->
   <properties>
+    <project.build.outputTimestamp>2026-12-29T00:00:00Z</project.build.outputTimestamp>
     <maven.compiler.release>21</maven.compiler.release>
     <maven.compiler.parameters>true</maven.compiler.parameters>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>

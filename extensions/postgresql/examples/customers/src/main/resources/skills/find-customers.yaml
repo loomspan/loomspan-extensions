@@ -1,0 +1,26 @@
+name: find-customers
+description: Find active customers in a particular state.
+executor: postgresql
+
+input_schema:
+  type: object
+  properties:
+    state:
+      type: string
+    minimumRevenue:
+      type: number
+  required: [state, minimumRevenue]
+
+config:
+  connection: crm
+  sql: |
+    SELECT id, name, annual_revenue, attributes
+    FROM customers
+    WHERE state = :state
+      AND annual_revenue >= :minimumRevenue
+      AND active = true
+    ORDER BY annual_revenue DESC
+
+output_transform:
+  language: jslt
+  expression: .rows

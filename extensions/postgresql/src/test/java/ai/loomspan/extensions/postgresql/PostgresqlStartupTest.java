@@ -3,7 +3,10 @@ package ai.loomspan.extensions.postgresql;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ai.loomspan.api.SkillExecutor;
+import ai.loomspan.api.extensions.v1.SkillExecutorInvocation;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.time.Duration;
 import java.util.Set;
 import javax.sql.DataSource;
@@ -42,6 +45,23 @@ class PostgresqlStartupTest {
                 assertThat(context.getStartupFailure()).hasStackTraceContaining("loomspan.typo"));
     }
 
+    @Test
+    void registration() {
+        runner.run(context -> {
+            var methods = Arrays.stream(context.getBeanDefinitionNames())
+                    .map(context::getType).filter(java.util.Objects::nonNull)
+                    .flatMap(type -> Arrays.stream(type.getMethods()))
+                    .filter(method -> method.isAnnotationPresent(SkillExecutor.class))
+                    .filter(method -> method.getAnnotation(SkillExecutor.class).name().equals("postgresql"))
+                    .toList();
+            assertThat(methods).singleElement().satisfies(method -> {
+                assertThat(method.getAnnotation(SkillExecutor.class).namespace()).isEqualTo("default");
+                assertThat(method.getParameterTypes()).containsExactly(SkillExecutorInvocation.class);
+                assertThat(method.getReturnType()).isEqualTo(String.class);
+            });
+        });
+    }
+
     @Order(1)
     @Test
     void unusedEngine(@TempDir Path directory) throws Exception {
@@ -71,7 +91,10 @@ class PostgresqlStartupTest {
                 var event = file.readEvent();
                 if (event.getEventType().getName().equals("jdk.ClassLoad")) {
                     assertThat(event.getClass("loadedClass").getName()).doesNotMatch(
-                            "org[.]postgresql[.].*|ai[.]loomspan[.]extensions[.]postgresql[.].*(Executor|Trust|Factory|Settings)");
+                            "org[.]postgresql[.].*|ai[.]loomspan[.]extensions[.]postgresql[.].*(Trust|Factory|Settings)");
+                } else if (event.getEventType().getName().equals("jdk.VirtualThreadStart")) {
+                    // The JVM records this event before the worker enters pack code.
+                    assertThat(event.getThread().getJavaName()).isNotIn("postgresql-operation", "postgresql-stop");
                 } else if (event.getStackTrace() != null) {
                     assertThat(event.getStackTrace().getFrames()).noneMatch(frame -> {
                         String name = frame.getMethod().getType().getName();

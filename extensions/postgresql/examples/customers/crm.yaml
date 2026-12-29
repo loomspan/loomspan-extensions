@@ -1,0 +1,10 @@
+loomspan:
+  executor-config:
+    default:
+      postgresql:
+        connections:
+          crm:
+            host: { $var: CRM_HOST }
+            database: { $var: CRM_DATABASE }
+            username: { $var: CRM_USER }
+            password: { $var: CRM_PASSWORD }

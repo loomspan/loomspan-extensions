@@ -6,9 +6,10 @@ The Decisions module provides a reference-only TypeSafe executor, shared transpo
 and a runnable packaged-artifact support-triage example. It has not been published.
 Start with [Loomspan Decisions](extensions/decisions/README.md).
 
-[Loomspan PostgreSQL](extensions/postgresql/README.md) provides startup
-policy binding, named connection settings and TLS validation. It has no
-callable executor yet.
+[Loomspan PostgreSQL](extensions/postgresql/README.md) registers a reference-only
+executor for prepared statements on named connections. The independent
+[customers application](extensions/postgresql/examples/customers/README.md)
+shows how to declare and invoke two YAML skills. The pack is unpublished.
 
 ## Local development
 
@@ -47,6 +48,7 @@ Keep the extraction contracts in Framework.
 | `extensions/decisions/src/test/` | Pack tests and deterministic provider fixtures |
 | `extensions/decisions/examples/support-triage/` | Runnable consumer and installed-JAR verification |
 | `extensions/postgresql/` | PostgreSQL pack, configuration guide and controlled JDBC checks |
+| `extensions/postgresql/examples/customers/` | Runnable application and installed-JAR verification |
 
 The pack README is the initial documentation index. Additional documentation and
 tooling directories can be added as implemented behavior needs them.

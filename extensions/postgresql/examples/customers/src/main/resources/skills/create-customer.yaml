@@ -1,0 +1,40 @@
+name: create-customer
+description: Create a new customer
+executor: postgresql
+
+input_schema:
+  type: object
+  properties:
+    customer:
+      type: object
+  required: [customer]
+
+input_transform:
+  language: jslt
+  expression: |
+    {
+      "name": .customer.name,
+      "state": .customer.address.state,
+      "attributes": .customer.attributes
+    }
+
+config:
+  connection: crm
+  sql: |
+    INSERT INTO customers (name, state, attributes)
+    VALUES (:name, :state, :attributes)
+    RETURNING id
+
+output_transform:
+  language: jslt
+  expression: |
+    {
+      "customerId": .rows[0].id
+    }
+
+output_schema:
+  type: object
+  properties:
+    customerId:
+      type: integer
+  required: [customerId]
