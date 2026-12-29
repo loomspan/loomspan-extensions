@@ -52,6 +52,9 @@ final class ConnectionSettings {
         properties.setProperty("user", required(entry, "username"));
         properties.setProperty("password", required(entry, "password"));
         properties.setProperty("stringtype", "unspecified");
+        // Allow for hex BYTEA. The driver measures payload, independently of serialized output.
+        long bytes = policy.maxResultBytes();
+        properties.setProperty("maxResultBuffer", Long.toString(bytes > Long.MAX_VALUE / 2 ? Long.MAX_VALUE : bytes * 2));
         properties.setProperty("gssEncMode", "disable");
 
         String mode = entry.containsKey("ssl_mode") ? required(entry, "ssl_mode") : "verify-full";

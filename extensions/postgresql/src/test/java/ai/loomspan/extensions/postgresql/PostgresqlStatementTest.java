@@ -4,7 +4,11 @@ import static ai.loomspan.extensions.postgresql.Fixtures.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
+import ai.loomspan.api.SkillResource;
+import ai.loomspan.api.SkillResources;
 import ai.loomspan.api.extensions.v1.SkillExecutorInvocation;
+import java.io.*;
+import java.util.ArrayList;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.sql.Connection;
@@ -46,7 +50,7 @@ class PostgresqlStatementTest {
 
     private static void prepareAndBind(Connection connection, SkillExecutorInvocation request) throws Exception {
         var sql = new PostgresqlStatement(connection, request);
-        try (var prepared = sql.prepare()) {
+        try (sql; var prepared = sql.prepare()) {
             sql.bind(prepared, () -> {});
         }
     }
@@ -215,5 +219,119 @@ class PostgresqlStatementTest {
             verify(statement).close();
         }
         verifyNoMoreInteractions(connection, statement);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void binaryInputs(boolean delayed) throws Exception {
+        var connection = mock(Connection.class);
+        configure(connection, "on");
+        var handle = mock(SkillResource.class);
+        var resources = mock(SkillResources.class);
+        var readers = new ArrayList<InputStream>();
+        var bytes = new byte[]{0, -1, 15};
+        when(handle.getInputStream()).thenAnswer(call -> {
+            var reader = spy(new ByteArrayInputStream(bytes));
+            readers.add(reader);
+            return reader;
+        });
+        var pending = new ArrayList<InputStream>();
+        doAnswer(call -> {
+            InputStream reader = call.getArgument(1);
+            if (delayed) pending.add(reader);
+            else assertThat(reader.readAllBytes()).containsExactly(bytes);
+            return null;
+        }).when(statement).setBinaryStream(anyInt(), any(InputStream.class));
+        var descriptor = Map.of("$resource", "ref://one", "filename", "a");
+        when(resources.resolve("ref://one")).thenReturn(handle);
+        when(resources.resolve(descriptor)).thenReturn(handle);
+        when(resources.resolve(handle)).thenReturn(handle);
+        var inputs = new HashMap<String, Object>(Map.of("direct", handle, "renamed", "ref://one",
+                "copy", "ref://one", "selected", descriptor, "caption", "ref://one", "extra", "ref://unused"));
+        inputs.put("nil", null);
+        var request = request("SELECT :direct, :renamed, :renamed, :copy, :selected, :caption, :nil", inputs);
+        request.skillConfig().put("binary_parameters", List.of("direct", "renamed", "copy", "selected", "nil", "extra"));
+        when(request.resources()).thenReturn(resources);
+        try (var sql = new PostgresqlStatement(connection, request); var prepared = sql.prepare()) {
+            sql.bind(prepared, () -> {});
+            prepared.execute();
+            for (var reader : pending) {
+                assertThat(reader.read()).isZero();
+                assertThat(reader.readAllBytes()).containsExactly(-1, 15);
+            }
+            assertThat(readers).hasSize(5);
+            for (var reader : readers) verify(reader, never()).close();
+        }
+        verify(resources).resolve(handle);
+        verify(resources).resolve(descriptor);
+        verify(resources, times(3)).resolve("ref://one");
+        verifyNoMoreInteractions(resources);
+        for (int i = 1; i <= 5; i++) verify(statement).setBinaryStream(eq(i), any(InputStream.class));
+        verify(statement).setString(6, "ref://one");
+        verify(statement).setNull(7, Types.NULL);
+        for (var reader : readers) verify(reader).close();
+    }
+
+    @Test
+    void directAndOutputOnlyHandle() throws Exception {
+        var connection = mock(Connection.class);
+        configure(connection, "on");
+        var handle = mock(SkillResource.class);
+        doAnswer(call -> {
+            assertThat(call.<InputStream>getArgument(1).read()).isEqualTo(-1);
+            return null;
+        }).when(statement).setBinaryStream(eq(1), any(InputStream.class));
+        for (int call = 0; call < 2; call++) {
+            var reader = spy(new ByteArrayInputStream(new byte[0]));
+            when(handle.getInputStream()).thenReturn(reader);
+            prepareAndBind(connection, request("SELECT :file", Map.of("file", handle)));
+            verify(reader).read();
+            verify(reader).close();
+        }
+        verify(statement, times(2)).setBinaryStream(eq(1), any(InputStream.class));
+        verify(handle, never()).contentLength();
+    }
+
+    @Test
+    void malformedBinaryList() throws Exception {
+        for (Object names : new Object[]{null, "a", List.of(" "), List.of(42)}) {
+            var request = request("SELECT :a", Map.of("a", 1));
+            request.skillConfig().put("binary_parameters", names);
+            reject(request, "binary_parameters");
+        }
+        var missing = request("SELECT :a", Map.of());
+        missing.skillConfig().put("binary_parameters", List.of("a"));
+        reject(missing, ":a");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"resolve", "open", "setter"})
+    void closeAllAfterFailure(String stage) throws Exception {
+        var connection = mock(Connection.class);
+        configure(connection, "on");
+        var resources = mock(SkillResources.class);
+        var handle = mock(SkillResource.class);
+        var first = mock(InputStream.class);
+        var second = mock(InputStream.class);
+        var third = mock(InputStream.class);
+        doThrow(new IOException("close")).when(first).close();
+        when(handle.getInputStream()).thenReturn(first, second, third);
+        when(resources.resolve("ref://bad")).thenReturn(handle);
+        var error = new IllegalStateException(stage);
+        switch (stage) {
+            case "resolve" -> when(resources.resolve("ref://bad")).thenThrow(error);
+            case "open" -> when(handle.getInputStream()).thenReturn(first, second).thenThrow(error);
+            case "setter" -> doThrow(error).when(statement).setBinaryStream(eq(3), any(InputStream.class));
+        }
+        var request = request("SELECT :a, :a, :b", Map.of("a", handle, "b", "ref://bad"));
+        request.skillConfig().put("binary_parameters", List.of("b"));
+        when(request.resources()).thenReturn(resources);
+        assertThatThrownBy(() -> prepareAndBind(connection, request)).isSameAs(error);
+        assertThat(error.getSuppressed()).extracting(Throwable::getMessage).containsExactly("close");
+        verify(first).close();
+        verify(second).close();
+        if (stage.equals("setter")) verify(third).close();
+        verify(statement, never()).execute();
+        verify(statement).close();
     }
 }

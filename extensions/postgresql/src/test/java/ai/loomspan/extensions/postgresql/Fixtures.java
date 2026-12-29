@@ -40,6 +40,11 @@ final class Fixtures {
     }
     static final PostgresqlPolicy DEFAULTS = policy("verify-full");
 
+    static PostgresqlPolicy bounds(int rows, long bytes) {
+        return new PostgresqlPolicy(1, 1, DEFAULTS.acquisitionTimeout(), DEFAULTS.queryTimeout(),
+                rows, bytes, DEFAULTS.permittedSslModes());
+    }
+
     static PostgresqlPolicy policy(String... modes) {
         return new PostgresqlPolicy(20, 5, Duration.ofSeconds(5), Duration.ofSeconds(30),
                 10000, 10485760, Set.of(modes));

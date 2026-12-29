@@ -3,6 +3,7 @@
 The unpublished pack binds engine policy at startup and translates captured
 application settings into pgJDBC connection settings. Its internal manager
 opens a connection and prepares and binds one authored statement per call.
+The internal result processor executes it and returns complete JSON text.
 It registers no executor yet. The examples below are configuration fragments.
 Installing the JAR alone
 does not open a database, run SQL, enforce query limits or provide a DataSource.
@@ -203,6 +204,79 @@ comments preserve embedded punctuation. Explicit top-level transaction
 commands are rejected because each invocation requires a separate JDBC
 connection. PostgreSQL governs permissions and expression validity.
 
+### Binary parameters
+
+Framework supplies a handle for each marked resource input when there is
+no `input_transform`. An output-only transform preserves that behavior.
+Each handle binds as a binary stream without additional configuration.
+
+An input transform receives JSON. List the **final** SQL names that need
+resource resolution in `config.binary_parameters`.
+
+```yaml
+input_schema:
+  type: object
+  properties:
+    attachment: {type: string, x-loomspan-resource: true}
+    caption: {type: string}
+  required: [attachment, caption]
+input_transform:
+  language: jslt
+  expression: '{"content": .attachment, "caption": .caption}'
+config:
+  connection: crm
+  binary_parameters: [content]
+  sql: INSERT INTO documents (content, caption) VALUES (:content, :caption)
+```
+
+For final input `{"content":"ref://one","caption":"ref://one"}`, only
+`content` supplies bytes. The caption stays text. Use a list of nonblank
+names. Each listed non-null binding resolves a handle, session reference
+or Framework resource descriptor through the invocation. Invalid or
+unavailable resources fail before execution. Repeated parameters use
+independent streams. Explicit null still binds SQL NULL.
+
+## Results and limits
+
+Reads and writes with `RETURNING` produce `{"rows":[{"Id":42}]}` for one
+matching row and `{"rows":[]}` for none. Preserve distinct labels with SQL
+aliases. Exact duplicates fail even for empty results. Updates without
+a result set produce a count such as `{"affectedRows":0}`.
+
+| PostgreSQL value | JSON representation |
+| --- | --- |
+| SQL NULL, JSON null | null |
+| Boolean | Boolean |
+| Character, text, casts to text and unmapped types | Exact driver string including whitespace. Missing text for a non-null value fails. |
+| Integer, NUMERIC, DECIMAL, real, double precision | Number with integer or decimal precision or round-trip floating precision. Nonfinite values fail. Cast to text for consumers with limited numeric precision. |
+| DATE, TIME, TIMESTAMP | ISO date or local time or timestamp, retaining fractional seconds |
+| TIMETZ, TIMESTAMPTZ | ISO time with its offset or UTC timestamp ending in `Z` |
+| UUID | Lowercase hyphenated string |
+| JSON, JSONB | Parsed value including scalars. Cast to text for stored formatting. |
+| Native array | Nested arrays in element order with these same conversions, including nulls. Subscript bounds are omitted. Reuse as one JSONB input. |
+| BYTEA | Session reference string, even for zero bytes. Select `encode(content, 'hex')` for inline text. |
+
+Conversion failures stop the operation. Use resource references within the
+same live Framework session. Framework controls access, expiry and session
+capacity independently. Resources already published can remain charged
+even if processing a later column fails.
+
+Before `output_transform`, `max-rows` counts result rows, including
+`RETURNING`, and excludes update counts. `max-result-bytes` counts the
+complete UTF-8 JSON text including syntax, escaping, labels and references
+plus every byte copied into new resources. Equality passes. Overflow fails
+without a partial result. Use SQL `LIMIT` or select smaller values. Under
+autocommit, a write may have committed before retrieval or conversion fails.
+
+Internally the statement allows one excess row for detection up to the
+driver's signed integer maximum. Even empty objects cannot fit in one Java
+String at that maximum. The driver payload allowance (`maxResultBuffer`)
+is twice the byte limit to allow for hex BYTEA, capped at the signed long
+maximum. pgJDBC can reduce this based on heap size. Encoding prefixes or
+stored JSON whitespace can trigger driver rejection before the final
+result limit. The driver may buffer rows and decode a complete value before
+exposing its stream. These limits do not guarantee a heap ceiling.
+
 ## Verification scope
 
 [Local tests](src/test/java/ai/loomspan/extensions/postgresql) cover startup
@@ -210,7 +284,9 @@ and shutdown (`PostgresqlStartupTest`), settings isolation (`ConnectionSettingsT
 JDBC fixture cleanup (`ControlledJdbcTest`), driver parsing (`DriverSettingsTest`)
 and chain acceptance (`ConnectionTrustTest`). `PostgresqlSqlTest` checks
 translation against pgJDBC's parser. `PostgresqlStatementTest` observes the
-example's JDBC text, setter calls and rejection paths. `PostgresqlConnectionsTest`
+example's JDBC text, setter calls, binary inputs and rejection paths.
+`PostgresqlResultsTest` checks typed output, resource bytes and exact limits.
+`PostgresqlConnectionsTest`
 checks admission, deadlines, cancellation and cleanup with controlled JDBC
 calls and a simulated clock. Tests require no database or
 external credentials. They do not establish live TLS, database behavior or

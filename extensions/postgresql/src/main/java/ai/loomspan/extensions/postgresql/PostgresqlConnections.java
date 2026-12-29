@@ -26,6 +26,14 @@ final class PostgresqlConnections implements AutoCloseable {
 
     interface Checkpoint {
         void check() throws Exception;
+
+        default void checkIO() throws java.io.IOException {
+            try {
+                check();
+            } catch (Exception stopped) {
+                throw new java.io.IOException("PostgreSQL transfer stopped", stopped);
+            }
+        }
     }
 
     interface Work<T> {
@@ -155,11 +163,15 @@ final class PostgresqlConnections implements AutoCloseable {
                 }
                 var sql = new PostgresqlStatement(db, invocation);
                 check();
-                try (var prepared = sql.prepare()) {
+                try (sql; var prepared = sql.prepare()) {
                     synchronized (this) {
                         check();
                         statement = prepared;
                     }
+                    // Leave room for the first excess row. Even empty objects cannot fit
+                    // in a Java String at pgJDBC's maximum int row count.
+                    prepared.setMaxRows((int) Math.min(Integer.MAX_VALUE, policy.maxRows() + 1L));
+                    check();
                     sql.bind(prepared, this::check);
                     check();
                     T value = work.run(db, prepared, this::check);

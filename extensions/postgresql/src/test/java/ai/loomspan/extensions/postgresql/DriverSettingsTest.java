@@ -11,6 +11,19 @@ import org.postgresql.Driver;
 import org.postgresql.jdbc.SslMode;
 
 class DriverSettingsTest {
+    @Test
+    void retrievalBounds() throws Exception {
+        for (var policy : List.of(DEFAULTS, bounds(2, 43), bounds(Integer.MAX_VALUE, Long.MAX_VALUE))) {
+            var raw = effective(resolve(entry(), policy)).getProperty("maxResultBuffer");
+            long expected = policy == DEFAULTS ? 20971520 : policy.maxRows() == 2 ? 86 : Long.MAX_VALUE;
+            assertThat(raw).isEqualTo(Long.toString(expected));
+            long parsed = org.postgresql.util.PGPropertyMaxResultBufferParser.parseProperty(raw);
+            assertThat(parsed).isPositive().isLessThanOrEqualTo(expected);
+            if (expected == Long.MAX_VALUE) assertThat(parsed).isLessThan(expected);
+            else assertThat(parsed).isEqualTo(expected);
+        }
+    }
+
     static Properties effective(ConnectionSettings settings) {
         return Driver.parseURL(settings.url(), settings.properties());
     }

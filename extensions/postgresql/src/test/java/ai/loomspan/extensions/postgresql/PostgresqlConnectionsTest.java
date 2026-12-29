@@ -5,7 +5,10 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
-import ai.loomspan.api.extensions.v1.SkillExecutorInvocation;
+import ai.loomspan.api.ResourceWriter;
+import ai.loomspan.api.SkillResource;
+import ai.loomspan.api.SkillResources;
+import java.io.*;
 import java.sql.*;
 import java.time.Duration;
 import java.util.*;
@@ -22,6 +25,35 @@ class PostgresqlConnectionsTest {
     private final ExecutorService callers = Executors.newVirtualThreadPerTaskExecutor();
     private final List<Gate> gates = new ArrayList<>();
     private PostgresqlConnections manager;
+
+    @ParameterizedTest
+    @CsvSource({"10000,10485760,10001,20971520", "2,43,3,86", "2147483647,9223372036854775807,2147483647,9223372036854775807"})
+    void statementBounds(int rows, long bytes, int expectedRows, String expectedBuffer) throws Exception {
+        var policy = bounds(rows, bytes);
+        manager = new PostgresqlConnections(policy, clock::get, jdbc::connect);
+        for (String reason : List.of("maxResultBuffer exceeded", "communication error")) {
+            var failure = new SQLException(reason, "08S01");
+            jdbc.onEvent = (call, event) -> {
+                if (event.equals("execute")) throw failure;
+            };
+            var request = new Request("app:test");
+            assertThatThrownBy(() -> manager.run(request.invocation, (db, statement, checkpoint) ->
+                    new PostgresqlResults(policy, request.invocation.resources(), checkpoint).execute(statement)))
+                    .isSameAs(failure).hasMessage(reason);
+            assertThat(failure.getSQLState()).isEqualTo("08S01");
+            var call = jdbc.calls.getLast();
+            assertThat(call.settings).containsEntry("maxResultBuffer", expectedBuffer);
+            verify(call.connection, never()).setAutoCommit(anyBoolean());
+            verify(call.connection).prepareStatement("SELECT ?, ?");
+            var order = inOrder(call.statement);
+            order.verify(call.statement).setMaxRows(expectedRows);
+            order.verify(call.statement).execute();
+            order.verify(call.statement).close();
+            verifyNoInteractions(call.rows);
+            assertThat(call.events).containsOnlyOnce("execute", "closed");
+        }
+        assertThat(jdbc.calls).hasSize(2);
+    }
 
     private void limits(int engine, int app) {
         manager = new PostgresqlConnections(new PostgresqlPolicy(engine, app,
@@ -486,5 +518,126 @@ class PostgresqlConnectionsTest {
         org.awaitility.Awaitility.await().until(() -> jdbc.closes.get() == 2);
         assertThat(jdbc.calls).hasSize(2);
         assertThat(jdbc.calls.getLast().events).containsExactly("connect", "close", "closed");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"input,cancel", "rows,operator", "output,deadline", "output,cancel", "output,operator"})
+    void streamingCutoff(String stage, String reason) throws Exception {
+        limits(1, 1);
+        var request = new Request("app:read");
+        var resources = mock(SkillResources.class);
+        when(request.invocation.resources()).thenReturn(resources);
+        var handle = mock(SkillResource.class);
+        when(handle.reference()).thenReturn("ref://first");
+        var held = gate();
+        var first = spy(new ByteArrayInputStream(new byte[]{1}));
+        var slow = mock(InputStream.class);
+        when(slow.read(any(byte[].class), anyInt(), anyInt())).thenReturn(1).thenAnswer(call -> {
+            held.hold();
+            return 1;
+        }).thenReturn(-1);
+        var target = mock(OutputStream.class);
+        when(resources.create(isNull(), isNull(), any(ResourceWriter.class))).thenAnswer(call -> {
+            call.<ResourceWriter>getArgument(2).write(target);
+            return handle;
+        });
+        if (stage.equals("input")) {
+            when(request.invocation.input()).thenReturn(Map.of("connection", handle));
+            when(handle.getInputStream()).thenReturn(slow);
+        }
+        var meta = mock(ResultSetMetaData.class);
+        when(meta.getColumnCount()).thenReturn(1);
+        when(meta.getColumnLabel(1)).thenReturn("attachment");
+        when(meta.getColumnTypeName(1)).thenReturn("bytea");
+        jdbc.onEvent = (call, event) -> {
+            if (event.equals("connect")) {
+                doAnswer(bind -> bind.<InputStream>getArgument(1).readAllBytes())
+                        .when(call.statement).setBinaryStream(anyInt(), any(InputStream.class));
+                when(call.rows.getMetaData()).thenReturn(meta);
+                doReturn(true).doAnswer(row -> {
+                    if (stage.equals("rows")) held.hold();
+                    return true;
+                }).doReturn(false).when(call.rows).next();
+                when(call.rows.getBinaryStream(1)).thenReturn(first, slow);
+            }
+            if (event.equals("execute")) clock.set(SECONDS.toNanos(24));
+        };
+        var task = callers.submit(() -> manager.run(request.invocation, (db, statement, checkpoint) ->
+                new PostgresqlResults(DEFAULTS, resources, checkpoint).execute(statement)));
+        held.await();
+        switch (reason) {
+            case "cancel" -> request.cancelled.set(true);
+            case "deadline" -> request.remaining = Duration.ZERO;
+            case "operator" -> clock.set(SECONDS.toNanos(30));
+        }
+        assertThat(failure(task)).hasMessageContaining(switch (reason) {
+            case "cancel" -> "cancelled";
+            case "deadline" -> "Framework deadline";
+            default -> "query timeout";
+        });
+        jdbc.onEvent = (call, event) -> {};
+        var probe = new Request("app:after");
+        var next = submit(probe);
+        waiting(probe, 1);
+        held.release();
+        success(next);
+        var call = jdbc.calls.getFirst();
+        assertThat(call.events).containsOnlyOnce("abort", "cancel", "closed", "statementClose");
+        if (stage.equals("input")) {
+            verify(call.statement, never()).execute();
+            verify(call.statement).setBinaryStream(eq(1), any(InputStream.class));
+        } else {
+            verify(call.statement).execute();
+            verify(first).close();
+            verify(call.rows, times(2)).next();
+            verify(call.rows, times(stage.equals("rows") ? 1 : 2)).getBinaryStream(1);
+            verify(target, times(stage.equals("rows") ? 1 : 2)).write(any(byte[].class), anyInt(), anyInt());
+            verify(call.rows).close();
+        }
+        if (!stage.equals("rows")) {
+            verify(slow, times(2)).read(any(byte[].class), anyInt(), anyInt());
+            verify(slow).close();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT x FROM t LIMIT 2", "UPDATE t SET x = 1 RETURNING x"})
+    void rowLimitsAndCleanup(String sql) throws Exception {
+        var policy = bounds(2, 100);
+        manager = new PostgresqlConnections(policy, clock::get, jdbc::connect);
+        var request = new Request("app:query");
+        when(request.invocation.skillConfig()).thenReturn(Map.of("connection", "crm", "sql", sql));
+        for (String mode : List.of("empty", "one", "exact", "overflow", "bytes", "conversion")) {
+            var meta = mock(ResultSetMetaData.class);
+            when(meta.getColumnCount()).thenReturn(1);
+            when(meta.getColumnLabel(1)).thenReturn("x");
+            when(meta.getColumnTypeName(1)).thenReturn("text");
+            int count = switch (mode) {
+                case "empty" -> 0;
+                case "one" -> 1;
+                case "overflow" -> 3;
+                default -> 2;
+            };
+            var left = new AtomicInteger(count);
+            jdbc.onEvent = (call, event) -> {
+                if (!event.equals("connect")) return;
+                when(call.rows.getMetaData()).thenReturn(meta);
+                doAnswer(row -> left.getAndDecrement() > 0).when(call.rows).next();
+                if (mode.equals("conversion")) when(call.rows.getString(1)).thenThrow(new SQLException("conversion"));
+                else when(call.rows.getString(1)).thenReturn(mode.equals("bytes") ? "x".repeat(100) : "a");
+            };
+            Callable<String> run = () -> manager.run(request.invocation, (db, statement, checkpoint) ->
+                    new PostgresqlResults(policy, request.invocation.resources(), checkpoint).execute(statement));
+            switch (mode) {
+                case "overflow" -> assertThatThrownBy(run::call).hasMessageContaining("max-rows");
+                case "conversion" -> assertThatThrownBy(run::call).hasMessage("conversion");
+                case "bytes" -> assertThatThrownBy(run::call).hasMessageContaining("max-result-bytes");
+                default -> assertThat(run.call()).isEqualTo("{\"rows\":["
+                        + String.join(",", Collections.nCopies(count, "{\"x\":\"a\"}")) + "]}");
+            }
+            var call = jdbc.calls.getLast();
+            verify(call.connection).prepareStatement(sql);
+            assertThat(call.events).containsOnlyOnce("execute", "rowsClose", "statementClose", "closed");
+        }
     }
 }
